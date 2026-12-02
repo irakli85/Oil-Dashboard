@@ -11,6 +11,7 @@ const Measurment = () => {
 
   const inputEl1 = useRef(null)
   const inputEl2 = useRef(null)
+  const inputEl3 = useRef(null)
 
   const updateNonNegativeValue = (setValue, value) => {
     const normalizedValue = value.replace(/,/g, '.')
@@ -31,14 +32,18 @@ const Measurment = () => {
 
   useEffect(() => {
     const callback = (e) => {
-      if (e.code === 'ArrowRight') {
-        inputEl2.current?.focus()
-        setRealNum('')
-      }
-      if (e.code === 'ArrowLeft') {
-        inputEl1.current?.focus()
-        setDocNum('')
-      }
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
+
+      const inputs = [inputEl1, inputEl2, inputEl3]
+      const clearValues = [setDocNum, setRealNum, setResidualNum]
+      const currentIndex = inputs.findIndex(({ current }) => current === document.activeElement)
+      const nextIndex = currentIndex + (e.key === 'ArrowRight' ? 1 : -1)
+
+      if (currentIndex === -1 || nextIndex < 0 || nextIndex >= inputs.length) return
+
+      e.preventDefault()
+      clearValues[nextIndex]('')
+      inputs[nextIndex].current?.focus()
     }
 
     document.addEventListener('keydown', callback)
@@ -73,7 +78,7 @@ const Measurment = () => {
               <Input ref={inputEl2} type='text' inputMode='decimal' onChange={(e) => updateNonNegativeValue(setRealNum, e.target.value)} value={realNum} onFocus={handleFocus}/>
             </TdInp>
             <TdInp>
-              <Input type='text' inputMode='decimal' onChange={(e) => updateNonNegativeValue(setResidualNum, e.target.value)} value={residualNum} onFocus={handleFocus}/>
+              <Input ref={inputEl3} type='text' inputMode='decimal' onChange={(e) => updateNonNegativeValue(setResidualNum, e.target.value)} value={residualNum} onFocus={handleFocus}/>
             </TdInp>
             <TdRes norm={percentage < 0.5 ? true : false }>{difference + ' კგ'} </TdRes>
             <TdRes norm={percentage < 0.5 ? true : false }>{percentage === 'Infinity' ? '' : isNaN(percentage) ? (0 + '%') : (percentage + ' %')}</TdRes>
