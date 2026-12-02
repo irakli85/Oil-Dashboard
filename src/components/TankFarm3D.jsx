@@ -1,509 +1,444 @@
-﻿/* eslint-disable react/no-unknown-property */
+/* eslint-disable react/no-unknown-property */
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import styled from 'styled-components'
-import { Canvas, useFrame } from '@react-three/fiber'
+import { Canvas, useThree } from '@react-three/fiber'
 import { Html, OrbitControls } from '@react-three/drei'
-import * as THREE from 'three'
-import data from '../../data'
+import { useAdminAuth } from './AdminAuthProvider'
+import { getAdminAuthHeaders } from '../services/adminAuth'
+import { reservoirCapacities } from '../services/reservoirCapacities'
+import { exceedsKilograms, formatNumber, formatTonnes, kilogramsToTonnes, subtractKilograms, sumKilograms, tonnesToKilograms } from '../services/reservoirUnits'
+import ReservoirDeclarations from './ReservoirDeclarations'
 
-const SECTIONS = [
-  { id: 'baseOne', name: 'დიზელი / ნავთი', short: 'სადგური 1' },
-  { id: 'baseTwo', name: 'ნავთი / ბენზინი', short: 'სადგური 2' },
-  { id: 'baseThree', name: 'მუქი პროდუქტები', short: 'საამქრო 3' },
-  { id: 'baseFour', name: 'ნედლი ნავთობი (ხოლოდნაია სლობოდა)', short: 'ხ. სლობოდა' },
-  { id: 'baseFive', name: 'ნედლი ნავთობი (კაპრეშუმი)', short: 'კაპრეშუმი' },
-  { id: 'baseSix', name: 'საზღვაო მიღება/დატვირთვა', short: 'საზღვაო' },
-  { id: 'baseSeven', name: 'იმპორტირებადი პროდუქტები', short: 'იმპორტი' },
-  { id: 'baseEight', name: 'გათხევადებული აირები', short: 'LPG' },
-  { id: 'baseWater', name: 'წყალი და ქაფი', short: 'წყალი/ქაფი' },
-  { id: 'baseOther', name: 'შლამსაცავი', short: 'შლამსაცავი' },
+const format = formatNumber
+const percent = (tank) => Number(tank.capacity) ? Number(tank.balance) / Number(tank.capacity) * 100 : 0
+const statusColor = (value) => value >= 95 ? '#ef626d' : value >= 80 ? '#e5ad55' : '#22b998'
+const blankTank = { number: '', section: '', capacity: '' }
+const blankMovement = { quantity: '', declarationNumber: '', declarationYear: '' }
+const declarationDetails = [
+  ['exporter', 'Exp'], ['importer', 'Imp'], ['registrationDate', 'რეგისტრაციის თარიღი', 'date'],
+  ['declarant', 'დეკლარანტი'], ['declarantId', 'დეკლარანტის ID'],
+  ['warehouse', 'საბაჟო საწყობი'], ['warehouseId', 'საბაჟო საწყობის ID'],
+  ['country', 'გამომგზავნი ქვეყანა'], ['goods', 'საქონელი'], ['goodsCode', 'საქონლის კოდი'],
+  ['storageDays', 'დასაწყობების დღეები', 'number'],
 ]
 
-const parseVolume = (value) => Number(String(value).replace(/\s/g, '')) || 0
-const fmt = (value) => Math.round(value).toLocaleString('en-US').replace(/,/g, ' ')
-const radiusFor = (volume) => 1.5 + Math.cbrt(volume) * 0.35
-const heightFor = (volume) => 4 + Math.cbrt(volume) * 0.45
-
-const seeded = (seed) => {
-  let state = seed
-  return () => {
-    state = (state * 1664525 + 1013904223) % 4294967296
-    return state / 4294967296
+async function request(options = {}) {
+  const response = await fetch('/api/reservoirs', {
+    ...options,
+    headers: { ...getAdminAuthHeaders(), ...options.headers },
+  })
+  let data
+  try {
+    data = await response.json()
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+    throw new Error('სერვერიდან არასწორი პასუხი მივიღეთ. გთხოვთ, სცადოთ ხელახლა.')
   }
+  if (!response.ok) throw new Error(data.error || 'მონაცემების მიღება ვერ მოხერხდა')
+  return data
 }
 
-function buildLayout() {
-  const rand = seeded(7)
-  const sections = SECTIONS.map((section) => {
-    const items = data[section.id].map((item) => {
-      const volume = parseVolume(item.vol)
-      return { id: `${section.id}-${item.count}`, sectionId: section.id, number: String(item.tank), year: item.year, volume, radius: radiusFor(volume), height: heightFor(volume), level: 0.12 + rand() * 0.8 }
-    })
-    const maxRadius = Math.max(...items.map((tank) => tank.radius))
-    const pitch = maxRadius * 2.5
-    const cols = Math.max(1, Math.ceil(Math.sqrt(items.length * 1.4)))
-    const rows = Math.ceil(items.length / cols)
-    items.forEach((tank, index) => {
-      tank.local = [(index % cols) * pitch, Math.floor(index / cols) * pitch]
-    })
-    return { ...section, items, width: (cols - 1) * pitch + maxRadius * 2, depth: (rows - 1) * pitch + maxRadius * 2, pitch, maxRadius, capacity: items.reduce((sum, tank) => sum + tank.volume, 0) }
-  })
-
-  const rowWidthLimit = 210
-  const gap = 22
-  let cursorX = 0
-  let cursorZ = 0
-  let rowDepth = 0
-  let maxX = 0
-  sections.forEach((section) => {
-    if (cursorX > 0 && cursorX + section.width > rowWidthLimit) {
-      cursorX = 0
-      cursorZ += rowDepth + gap
-      rowDepth = 0
-    }
-    section.origin = [cursorX, cursorZ]
-    section.items.forEach((tank) => {
-      tank.position = [cursorX + tank.local[0] + section.maxRadius, cursorZ + tank.local[1] + section.maxRadius]
-    })
-    cursorX += section.width + gap
-    maxX = Math.max(maxX, cursorX - gap)
-    rowDepth = Math.max(rowDepth, section.depth)
-  })
-  const width = maxX
-  const depth = cursorZ + rowDepth
-  const center = [width / 2, depth / 2]
-  sections.forEach((section) => {
-    section.items.forEach((tank) => {
-      tank.position = [tank.position[0] - center[0], tank.position[1] - center[1]]
-    })
-    section.labelPosition = [section.origin[0] + section.width / 2 - center[0], section.origin[1] - center[1] - 4]
-  })
-  return { sections, width, depth }
-}
-
-const statusOf = (level) => (level < 0.15 ? 'low' : level > 0.92 ? 'high' : 'ok')
-const STATUS_COLOR = { ok: '#34d399', low: '#fb923c', high: '#f87171' }
-const STATUS_LABEL = { ok: 'ნორმა', low: 'დაბალი დონე', high: 'გადავსების რისკი' }
-
-const metalMaterial = new THREE.MeshStandardMaterial({ color: '#aab3bd', metalness: 0.85, roughness: 0.32 })
-const roofMaterial = new THREE.MeshStandardMaterial({ color: '#7b8590', metalness: 0.8, roughness: 0.4 })
-const baseMaterial = new THREE.MeshStandardMaterial({ color: '#1c2430', metalness: 0.4, roughness: 0.7 })
-
-function Tank({ tank, level, selected, dimmed, onSelect, onHover }) {
-  const liquid = useRef()
-  const current = useRef(level)
-  const status = statusOf(level)
-  const color = STATUS_COLOR[status]
-
-  useFrame((_, delta) => {
-    current.current += (level - current.current) * Math.min(1, delta * 2)
-    const scaleY = Math.max(0.01, current.current)
-    if (liquid.current) {
-      liquid.current.scale.y = scaleY
-      liquid.current.position.y = (tank.height * scaleY) / 2
-    }
-  })
-
+function TankModel({ tank, index, columns, selected, showLabel, onSelect }) {
+  const level = percent(tank) / 100
+  const color = statusColor(level * 100)
+  const x = (index % columns - (columns - 1) / 2) * 3.2
+  const z = Math.floor(index / columns) * 3.2
   return (
-    <group
-      position={[tank.position[0], 0, tank.position[1]]}
-      onClick={(event) => { event.stopPropagation(); onSelect(tank.id) }}
-      onPointerOver={(event) => { event.stopPropagation(); onHover(tank.id); document.body.style.cursor = 'pointer' }}
-      onPointerOut={() => { onHover(null); document.body.style.cursor = 'auto' }}
-    >
-      <mesh position={[0, 0.25, 0]} material={baseMaterial}>
-        <cylinderGeometry args={[tank.radius * 1.12, tank.radius * 1.15, 0.5, 32]} />
+    <group position={[x, 0, z]} onClick={(event) => { event.stopPropagation(); onSelect(tank) }}>
+      <mesh position={[0, 0.1, 0]} receiveShadow>
+        <boxGeometry args={[2.5, 0.2, 2.5]} />
+        <meshStandardMaterial color={selected ? '#b9e8dc' : '#e5ecf0'} />
       </mesh>
-      <mesh position={[0, tank.height / 2 + 0.5, 0]} material={metalMaterial} castShadow>
-        <cylinderGeometry args={[tank.radius, tank.radius, tank.height, 36]} />
+      <mesh position={[0, 1.15, 0]} castShadow>
+        <cylinderGeometry args={[0.8, 0.8, 2, 32, 1, true]} />
+        <meshStandardMaterial color='#cad6dd' metalness={0.3} roughness={0.5} side={2} transparent opacity={0.65} />
       </mesh>
-      <mesh position={[0, tank.height + 0.5 + tank.height * 0.03, 0]} material={roofMaterial}>
-        <cylinderGeometry args={[tank.radius * 0.18, tank.radius, tank.height * 0.06, 36]} />
+      <mesh position={[0, 0.17 + level, 0]}>
+        <cylinderGeometry args={[0.74, 0.74, Math.max(level * 2, 0.01), 32]} />
+        <meshStandardMaterial color={color} />
       </mesh>
-      <group position={[0, 0.5, 0]}>
-        <mesh ref={liquid} scale={[1, level, 1]}>
-          <cylinderGeometry args={[tank.radius * 1.015, tank.radius * 1.015, tank.height, 36]} />
-          <meshStandardMaterial color={color} emissive={color} emissiveIntensity={selected ? 0.9 : 0.45} transparent opacity={dimmed ? 0.18 : 0.6} />
-        </mesh>
-      </group>
-      {selected && (
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.6, 0]}>
-          <ringGeometry args={[tank.radius * 1.25, tank.radius * 1.45, 48]} />
-          <meshBasicMaterial color='#38bdf8' side={THREE.DoubleSide} />
-        </mesh>
-      )}
+      <mesh position={[0, 2.18, 0]} castShadow>
+        <cylinderGeometry args={[0.83, 0.83, 0.12, 32]} />
+        <meshStandardMaterial color='#f3f8fa' metalness={0.3} roughness={0.5} />
+      </mesh>
+      {showLabel && <Html position={[0, 2.6, 0]} center>
+        <TankLabel type='button' onClick={() => onSelect(tank)}>
+          № {tank.number}<small>{format(level * 100, 0)}%</small>
+        </TankLabel>
+      </Html>}
     </group>
   )
 }
 
-function SectionLabel({ section }) {
+function TankScene({ tanks, selectedId, onSelect }) {
+  const columns = Math.max(1, Math.ceil(Math.sqrt(tanks.length)))
+  const rows = Math.ceil(tanks.length / columns)
+  const size = Math.max(columns, rows) * 3.2 + 5
   return (
-    <Html position={[section.labelPosition[0], 0.5, section.labelPosition[1]]} center distanceFactor={90} zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
-      <FloorLabel>{section.short}</FloorLabel>
-    </Html>
-  )
-}
-
-function Scene({ layout, levels, selectedId, hoveredId, filterId, onSelect, onHover }) {
-  const span = Math.max(layout.width, layout.depth)
-  return (
-    <>
-      <color attach='background' args={['#080c12']} />
-      <fog attach='fog' args={['#080c12', span * 0.9, span * 2.4]} />
-      <ambientLight intensity={0.55} />
-      <hemisphereLight args={['#9db8d6', '#10161d', 0.6]} />
-      <directionalLight position={[span * 0.5, span * 0.8, span * 0.4]} intensity={1.6} />
-      <pointLight position={[-span * 0.4, 30, -span * 0.3]} intensity={0.7} color='#38bdf8' />
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]}>
-        <planeGeometry args={[span * 3, span * 3]} />
-        <meshStandardMaterial color='#0d131b' metalness={0.6} roughness={0.5} />
-      </mesh>
-      <gridHelper args={[span * 3, 90, '#1e2a38', '#141c26']} position={[0, 0.02, 0]} />
-      {layout.sections.map((section) => (
-        <React.Fragment key={section.id}>
-          <SectionLabel section={section} />
-          {section.items.map((tank) => (
-            <Tank
-              key={tank.id}
-              tank={tank}
-              level={levels[tank.id]}
-              selected={selectedId === tank.id || hoveredId === tank.id}
-              dimmed={filterId && filterId !== section.id}
-              onSelect={onSelect}
-              onHover={onHover}
-            />
+    <Canvas orthographic camera={{ position: [18, 22, 24], zoom: 20, near: 0.1, far: 500 }} shadows>
+      <color attach='background' args={['#edf2f6']} />
+      <FitScene size={size} />
+      <ambientLight intensity={0.9} />
+      <directionalLight position={[5, 18, 10]} intensity={1.4} castShadow />
+      <Suspense fallback={null}>
+        <group position={[0, 0, -(rows - 1) * 1.6]}>
+          {tanks.map((tank, index) => (
+            <TankModel key={tank.id} tank={tank} index={index} columns={columns} selected={tank.id === selectedId} showLabel={tanks.length <= 4 || tank.id === selectedId} onSelect={onSelect} />
           ))}
-        </React.Fragment>
-      ))}
-      <OrbitControls makeDefault target={[0, 0, 0]} maxPolarAngle={Math.PI / 2.08} minDistance={25} maxDistance={span * 1.6} enableDamping dampingFactor={0.08} />
-    </>
+        </group>
+      </Suspense>
+      <OrbitControls enablePan enableZoom minPolarAngle={0.2} maxPolarAngle={Math.PI / 2.1} />
+    </Canvas>
   )
 }
 
-function Sparkline({ values }) {
-  const max = Math.max(...values, 1)
-  const min = Math.min(...values, 0)
-  const range = Math.max(max - min, 1)
-  const points = values.map((value, index) => `${(index / Math.max(values.length - 1, 1)) * 100},${100 - ((value - min) / range) * 85 - 7}`).join(' ')
+function FitScene({ size }) {
+  const { camera, size: viewport } = useThree()
+  useEffect(() => {
+    camera.zoom = Math.min(86.12, Math.min(viewport.width, viewport.height) / (size * 0.8))
+    camera.position.set(18, 22, 24)
+    camera.lookAt(0, 0, 0)
+    camera.updateProjectionMatrix()
+  }, [camera, size, viewport.width, viewport.height])
+  return null
+}
+
+function Modal({ children, onClose, labelledBy, alert = false }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    ref.current.showModal()
+  }, [])
   return (
-    <svg viewBox='0 0 100 100' preserveAspectRatio='none' width='100%' height='100%'>
-      <polyline points={points} fill='none' stroke='#38bdf8' strokeWidth='2' vectorEffect='non-scaling-stroke' />
-    </svg>
+    <Dialog ref={ref} role={alert ? 'alertdialog' : undefined} aria-labelledby={labelledBy} onCancel={(event) => { event.preventDefault(); onClose() }}>
+      {children}
+    </Dialog>
   )
 }
 
-const TankFarm3D = () => {
-  const layout = useMemo(buildLayout, [])
-  const allTanks = useMemo(() => layout.sections.flatMap((section) => section.items), [layout])
-  const [levels, setLevels] = useState(() => Object.fromEntries(allTanks.map((tank) => [tank.id, tank.level])))
+export default function TankFarm3D() {
+  const { authReady, isAuthenticated } = useAdminAuth()
+  if (!authReady) return <Page><Hint>იტვირთება...</Hint></Page>
+  if (!isAuthenticated) return <Page><Hint>რეზერვუარების სანახავად საჭიროა ადმინისტრატორის ავტორიზაცია.</Hint></Page>
+  return <TankFarmDashboard />
+}
+
+function TankFarmDashboard() {
+  const { isAuthenticated } = useAdminAuth()
+  const [activeTab, setActiveTab] = useState('reservoirs')
+  const tabRefs = useRef({})
+  const [data, setData] = useState({ reservoirs: [], movements: [] })
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [loaded, setLoaded] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [search, setSearch] = useState('')
   const [selectedId, setSelectedId] = useState(null)
-  const [hoveredId, setHoveredId] = useState(null)
-  const [filterId, setFilterId] = useState(null)
-  const [flow, setFlow] = useState(125)
-  const [history, setHistory] = useState([])
+  const [modal, setModal] = useState('')
+  const [tankForm, setTankForm] = useState(blankTank)
+  const [movementForm, setMovementForm] = useState(blankMovement)
+  const [modalError, setModalError] = useState('')
+  const [limitError, setLimitError] = useState('')
+  const [declarations, setDeclarations] = useState([])
+  const [capacities, setCapacities] = useState({})
+  const [fileErrors, setFileErrors] = useState([])
+  const [capacitiesConfirmed, setCapacitiesConfirmed] = useState(false)
 
-  const totalCapacity = useMemo(() => allTanks.reduce((sum, tank) => sum + tank.volume, 0), [allTanks])
+  const load = async () => {
+    setLoading(true)
+    try {
+      const result = await request()
+      setData(result)
+      setLoaded(true)
+      setError('')
+    } catch (loadError) {
+      setError(loadError.message)
+    } finally {
+      setLoading(false)
+    }
+  }
 
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setLevels((current) => {
-        const next = {}
-        let moved = 0
-        allTanks.forEach((tank) => {
-          const delta = (Math.random() - 0.5) * 0.02
-          const value = Math.min(0.98, Math.max(0.04, current[tank.id] + delta))
-          moved += Math.abs(value - current[tank.id]) * tank.volume
-          next[tank.id] = value
+  useEffect(() => { load() }, [])
+
+  const visible = data.reservoirs.filter((tank) => tank.number.toLowerCase().includes(search.trim().toLowerCase()))
+  const selected = visible.find((tank) => tank.id === selectedId) || visible[0]
+  const newTankNumbers = useMemo(() => [...new Set(declarations.map((entry) => entry.tankNumber.trim()))]
+    .filter((number) => number && !data.reservoirs.some((tank) => tank.number === number)), [declarations, data.reservoirs])
+  const capacity = sumKilograms(data.reservoirs.map((tank) => tank.capacity))
+  const balance = sumKilograms(data.reservoirs.map((tank) => tank.balance))
+
+  const closeModal = () => { setModal(''); setModalError(''); setMovementForm(blankMovement); setDeclarations([]); setCapacities({}); setFileErrors([]); setCapacitiesConfirmed(false) }
+  const openTank = (tank) => {
+    setTankForm(tank ? { id: tank.id, number: tank.number, section: tank.section, capacity: kilogramsToTonnes(tank.capacity) } : blankTank)
+    setModalError('')
+    setModal(tank ? 'edit' : 'create')
+  }
+  const openMovement = () => {
+    setMovementForm(blankMovement)
+    setModalError('')
+    setModal('movement')
+  }
+
+  const submit = async (event) => {
+    event.preventDefault()
+    setModalError('')
+    if (modal === 'import') {
+      if (!declarations.length || fileErrors.length) {
+        setModalError('აირჩიეთ და შეამოწმეთ ყველა დეკლარაცია.')
+        return
+      }
+      setBusy(true)
+      try {
+        const entries = declarations.map((entry) => {
+          const number = entry.tankNumber.trim()
+          const tank = data.reservoirs.find((item) => item.number === number)
+          return {
+            tankNumber: number, quantity: tonnesToKilograms(entry.quantityTonnes, 'წონა'),
+            declarationNumber: entry.declarationNumber, declarationYear: entry.registrationDate.slice(0, 4),
+            capacity: tank ? tank.capacity : tonnesToKilograms(Object.hasOwn(capacities, number) ? capacities[number] : ''),
+            ...Object.fromEntries(declarationDetails.map(([key]) => [key, entry[key]])),
+          }
         })
-        setFlow(Math.round(moved / 3))
-        return next
+        await request({
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
+          body: JSON.stringify({ action: 'import', declarations: entries }),
+        })
+        setSearch('')
+        closeModal()
+        await load()
+      } catch (submitError) {
+        setModalError(submitError.message)
+      } finally {
+        setBusy(false)
+      }
+      return
+    }
+    setBusy(true)
+    try {
+      const movementQuantity = modal === 'movement' ? tonnesToKilograms(movementForm.quantity, 'რაოდენობა') : null
+      if (modal === 'movement' && exceedsKilograms(movementQuantity, selected.balance)) {
+        setLimitError('გამოსაკლები რაოდენობა აჭარბებს არსებულ ნაშთს.')
+        return
+      }
+      const payload = modal === 'movement'
+        ? { action: 'movement', id: selected.id, direction: 'subtract', ...movementForm, quantity: movementQuantity }
+        : { action: modal === 'edit' ? 'update' : 'create', ...tankForm, capacity: tonnesToKilograms(tankForm.capacity) }
+      const result = await request({
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
+        body: JSON.stringify(payload),
       })
-    }, 2500)
-    return () => clearInterval(timer)
-  }, [allTanks])
+      setSelectedId(result.reservoir.id)
+      closeModal()
+      await load()
+    } catch (submitError) {
+      setModalError(submitError.message)
+    } finally {
+      setBusy(false)
+    }
+  }
 
-  const stored = allTanks.reduce((sum, tank) => sum + tank.volume * levels[tank.id], 0)
-  useEffect(() => {
-    setHistory((current) => [...current.slice(-29), stored])
-  }, [stored])
-
-  const alerts = allTanks.filter((tank) => statusOf(levels[tank.id]) !== 'ok')
-  const systemStatus = alerts.length > 0 ? 'ყურადღება' : 'მუშაობს'
-  const focus = allTanks.find((tank) => tank.id === (hoveredId || selectedId))
-  const focusSection = focus && layout.sections.find((section) => section.id === focus.sectionId)
+  const importFiles = async (event) => {
+    const files = Array.from(event.target.files || [])
+    setDeclarations([])
+    setCapacities({})
+    setCapacitiesConfirmed(false)
+    setFileErrors([])
+    setModalError('')
+    if (!files.length) return
+    if (files.length > 50) {
+      setFileErrors(['ერთდროულად შესაძლებელია არაუმეტეს 50 PDF-ის ატვირთვა.'])
+      return
+    }
+    setBusy(true)
+    try {
+      const { readDeclarationPdf } = await import('../services/declarationPdf')
+      const entries = []
+      const errors = []
+      for (const file of files) {
+        try {
+          const fields = await readDeclarationPdf(file)
+          entries.push({ ...fields, quantityTonnes: fields.quantity ? kilogramsToTonnes(fields.quantity) : '', fileName: file.name, requiresManualTank: !fields.tankNumber })
+        } catch (pdfError) {
+          errors.push(`${file.name}: ${pdfError.message || 'PDF-ის წაკითხვა ვერ მოხერხდა'}`)
+        }
+      }
+      const initialCapacities = {}
+      for (const entry of entries) {
+        if (Object.hasOwn(reservoirCapacities, entry.tankNumber)) {
+          initialCapacities[entry.tankNumber] = String(reservoirCapacities[entry.tankNumber])
+        }
+      }
+      setDeclarations(entries)
+      setCapacities(initialCapacities)
+      setFileErrors(errors)
+    } catch (importError) {
+      setFileErrors([importError.message || 'PDF-ის დამუშავების ჩატვირთვა ვერ მოხერხდა'])
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
-    <Shell>
-      <Sidebar>
-        <SideTitle>რეზერვუარების პარკი</SideTitle>
-        <SideItem $active={!filterId} onClick={() => setFilterId(null)}>
-          <span>ყველა სექცია</span><b>{allTanks.length}</b>
-        </SideItem>
-        {layout.sections.map((section) => (
-          <SideItem key={section.id} $active={filterId === section.id} onClick={() => setFilterId(filterId === section.id ? null : section.id)}>
-            <span>{section.short}</span><b>{section.items.length}</b>
-          </SideItem>
-        ))}
-        <SimBadge>სიმულაცია: დონეები ტესტურია, რეალური სენსორები არ არის დაკავშირებული</SimBadge>
-      </Sidebar>
-
-      <Stage>
-        <Canvas camera={{ position: [0, layout.depth * 0.9 + 40, layout.width * 0.55 + 60], fov: 42, near: 1, far: 3000 }} dpr={[1, 1.75]} onPointerMissed={() => setSelectedId(null)}>
-          <Suspense fallback={null}>
-            <Scene layout={layout} levels={levels} selectedId={selectedId} hoveredId={hoveredId} filterId={filterId} onSelect={setSelectedId} onHover={setHoveredId} />
-          </Suspense>
-        </Canvas>
-
-        <TopStats>
-          <StatCell><small>სრული მოცულობა</small><strong>{fmt(totalCapacity)} მ³</strong></StatCell>
-          <StatCell><small>შევსებულია</small><strong>{fmt(stored)} მ³</strong></StatCell>
-          <StatCell><small>ნაკადი</small><strong>{fmt(flow)} მ³/სთ</strong></StatCell>
-          <StatCell><small>სისტემის სტატუსი</small><strong style={{ color: alerts.length ? '#fb923c' : '#34d399' }}>{systemStatus}</strong></StatCell>
-        </TopStats>
-
-        <TrendCard>
-          <CardTitle>ჯამური მარაგი</CardTitle>
-          <div style={{ height: '5.2rem' }}><Sparkline values={history} /></div>
-        </TrendCard>
-
-        <InfoCard>
-          {focus ? (
-            <>
-              <InfoTitle>რეზერვუარი №{focus.number}</InfoTitle>
-              <InfoRow><span>{focusSection.name}</span></InfoRow>
-              <InfoRow><span>დონე</span><b style={{ color: STATUS_COLOR[statusOf(levels[focus.id])] }}>{Math.round(levels[focus.id] * 100)}%</b></InfoRow>
-              <InfoRow><span>მარაგი</span><b>{fmt(focus.volume * levels[focus.id])} მ³</b></InfoRow>
-              <InfoRow><span>მოცულობა</span><b>{fmt(focus.volume)} მ³</b></InfoRow>
-              <InfoRow><span>აშენების წელი</span><b>{focus.year || '—'}</b></InfoRow>
-              <InfoRow><span>სტატუსი</span><b style={{ color: STATUS_COLOR[statusOf(levels[focus.id])] }}>{STATUS_LABEL[statusOf(levels[focus.id])]}</b></InfoRow>
-            </>
-          ) : (
-            <>
-              <InfoTitle>გაფრთხილებები: {alerts.length}</InfoTitle>
-              {alerts.slice(0, 4).map((tank) => (
-                <InfoRow key={tank.id}>
-                  <span>№{tank.number}</span>
-                  <b style={{ color: STATUS_COLOR[statusOf(levels[tank.id])] }}>{Math.round(levels[tank.id] * 100)}% — {STATUS_LABEL[statusOf(levels[tank.id])]}</b>
-                </InfoRow>
-              ))}
-              {alerts.length === 0 && <InfoRow><span>ყველა რეზერვუარი ნორმაშია</span></InfoRow>}
-              <Hint>დააჭირეთ რეზერვუარს დეტალებისთვის</Hint>
-            </>
-          )}
-        </InfoCard>
-
-        <BarCard>
-          <CardTitle>მოცულობა სექციების მიხედვით</CardTitle>
-          <Bars>
-            {layout.sections.map((section) => {
-              const max = Math.max(...layout.sections.map((item) => item.capacity))
-              return (
-                <Bar key={section.id} $active={!filterId || filterId === section.id} title={`${section.name}: ${fmt(section.capacity)} მ³`} onClick={() => setFilterId(filterId === section.id ? null : section.id)}>
-                  <i style={{ height: `${(section.capacity / max) * 100}%` }} />
-                </Bar>
-              )
-            })}
-          </Bars>
-        </BarCard>
-      </Stage>
-    </Shell>
+    <Page>
+      <TabList role='tablist' aria-label='რეზერვუარების სექციები'>
+        {[['reservoirs', 'რეზერვუარების მართვა'], ['declarations', 'დეკლარაციები']].map(([key, label]) => <Tab
+          key={key} ref={(node) => { tabRefs.current[key] = node }} role='tab' type='button'
+          id={`tank-tab-${key}`} aria-controls={`tank-panel-${key}`} aria-selected={activeTab === key}
+          tabIndex={activeTab === key ? 0 : -1} $active={activeTab === key}
+          onClick={() => setActiveTab(key)}
+          onKeyDown={(event) => {
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+            event.preventDefault()
+            const next = key === 'reservoirs' ? 'declarations' : 'reservoirs'
+            setActiveTab(next)
+            tabRefs.current[next]?.focus()
+          }}
+        >{label}</Tab>)}
+      </TabList>
+      <div role='tabpanel' id='tank-panel-reservoirs' aria-labelledby='tank-tab-reservoirs' hidden={activeTab !== 'reservoirs'}>
+      <Heading>
+        <div><h1>რეზერვუარების მართვა</h1><p>რეზერვუარების ნაშთები და ოპერაციები</p></div>
+        {isAuthenticated && <Button type='button' onClick={() => setModal('import')}>+ დეკლარაციების ატვირთვა</Button>}
+      </Heading>
+      {error && <ErrorMessage role='alert'>{error} <button type='button' onClick={load}>ხელახლა ცდა</button></ErrorMessage>}
+      {!loaded && loading && <Hint>იტვირთება...</Hint>}
+      {loaded && <>
+      <Stats>
+        <Stat><span>რეზერვუარები</span><strong>{data.reservoirs.length}</strong></Stat>
+        <Stat><span>საერთო ტევადობა</span><strong>{formatTonnes(capacity)} ტ</strong></Stat>
+        <Stat><span>საერთო ნაშთი</span><strong>{formatTonnes(balance)} ტ</strong></Stat>
+        <Stat><span>თავისუფალი ტევადობა</span><strong>{formatTonnes(subtractKilograms(capacity, balance))} ტ</strong></Stat>
+      </Stats>
+      <Hint>ტევადობები პირობითია და არ წარმოადგენს ფიზიკური უსაფრთხოების ზღვარს.</Hint>
+      <Layout>
+        <Panel>
+          <PanelTitle>რეზერვუარები</PanelTitle>
+          <Label htmlFor='tank-search'>რეზერვუარის ძებნა</Label>
+          <Input id='tank-search' value={search} onChange={(event) => setSearch(event.target.value)} placeholder='რეზერვუარის ნომერი' />
+          <List aria-label='რეზერვუარების სია'>
+            {visible.map((tank) => <FilterButton key={tank.id} type='button' $active={tank.id === selected?.id} onClick={() => setSelectedId(tank.id)}>№ {tank.number}</FilterButton>)}
+          </List>
+        </Panel>
+        <ScenePanel>
+          <SceneHeader><h2>რეზერვუარების პარკი</h2><span>3D განლაგება სქემატურია</span></SceneHeader>
+          {loading ? <Empty>იტვირთება...</Empty> : visible.length === 0
+            ? <Empty>{data.reservoirs.length ? 'რეზერვუარი ვერ მოიძებნა' : 'რეზერვუარები ჯერ არ დამატებულა'}</Empty>
+            : <TankScene tanks={selected ? [selected] : []} selectedId={selected?.id} onSelect={(tank) => setSelectedId(tank.id)} />}
+          <Legend><span><i style={{ background: '#22b998' }} />&lt;80%</span><span><i style={{ background: '#e5ad55' }} />80–&lt;95%</span><span><i style={{ background: '#ef626d' }} />95–100%</span></Legend>
+        </ScenePanel>
+        <RightColumn>
+          <Panel>
+            <PanelTitle>რეზერვუარის დეტალები</PanelTitle>
+            {selected ? <>
+              <TankName>№ {selected.number}</TankName>
+              <Detail><span>ტევადობა</span><strong>{formatTonnes(selected.capacity)} ტ</strong></Detail>
+              <Detail><span>ნაშთი</span><strong>{formatTonnes(selected.balance)} ტ</strong></Detail>
+              <Detail><span>თავისუფალი</span><strong>{formatTonnes(subtractKilograms(selected.capacity, selected.balance))} ტ</strong></Detail>
+              <Detail><span>შევსება</span><strong style={{ color: statusColor(percent(selected)) }}>{format(percent(selected), 0)}%</strong></Detail>
+              {isAuthenticated && <Actions><Button type='button' onClick={openMovement}>გამოკლება</Button><Button type='button' onClick={() => openTank(selected)}>რედაქტირება</Button></Actions>}
+            </> : <Hint>აირჩიეთ რეზერვუარი დეტალების სანახავად.</Hint>}
+          </Panel>
+        </RightColumn>
+      </Layout>
+      </>}
+      {modal && <Modal labelledBy='reservoir-dialog-title' onClose={() => { if (!busy) closeModal() }}>
+        <DialogHeading><h2 id='reservoir-dialog-title'>{modal === 'import' ? 'დეკლარაციების ატვირთვა' : modal === 'movement' ? 'ნაშთის გამოკლება' : modal === 'edit' ? 'რეზერვუარის რედაქტირება' : 'რეზერვუარის დამატება'}</h2><button type='button' aria-label='დახურვა' onClick={closeModal} disabled={busy}>×</button></DialogHeading>
+        <form onSubmit={submit}>
+          {modal === 'import' ? <>
+            <Label htmlFor='declaration-files'>დეკლარაციის PDF ფაილები</Label>
+            <Input id='declaration-files' type='file' accept='application/pdf,.pdf' multiple onChange={importFiles} disabled={busy} />
+            <Hint>PDF-ები მუშავდება თქვენს მოწყობილობაზე. შეამოწმეთ მონაცემები შენახვამდე; შეცდომის შემთხვევაში არცერთი დეკლარაცია არ შეინახება.</Hint>
+            {fileErrors.map((message, index) => <ErrorMessage role='alert' key={index}>{message}</ErrorMessage>)}
+            {declarations.map((entry, index) => <React.Fragment key={`${entry.fileName}-${index}`}>
+              <Detail><span>{entry.fileName} · {entry.tankNumber ? `№ ${entry.tankNumber} · ` : ''}C{entry.declarationNumber}/{entry.registrationDate.slice(0, 4)}</span><strong>{entry.quantityTonnes ? `${format(entry.quantityTonnes, 6)} ტ` : '—'}</strong></Detail>
+              {entry.requiresManualTank && <>
+                <Label htmlFor={`declaration-tank-${index}`}>{entry.fileName} — რეზერვუარის ნომერი</Label>
+                <Input id={`declaration-tank-${index}`} type='text' maxLength={100} pattern='.*\S.*' required value={entry.tankNumber} onChange={(event) => {
+                  setDeclarations((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, tankNumber: event.target.value } : item))
+                  setCapacitiesConfirmed(false)
+                }} />
+                <Hint>PDF-ში რეზერვუარის ერთი ნომერი ვერ განისაზღვრა. შეიყვანეთ ნომერი ხელით.</Hint>
+              </>}
+              <DeclarationFields>
+                <div>
+                  <Label htmlFor={`declaration-${index}-number`}>C ნომერი</Label>
+                  <Input id={`declaration-${index}-number`} type='text' inputMode='numeric' pattern='[0-9]+' maxLength={100} required value={entry.declarationNumber} onChange={(event) => {
+                    const value = event.target.value
+                    setDeclarations((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, declarationNumber: value } : item))
+                  }} />
+                </div>
+                <div>
+                  <Label htmlFor={`declaration-${index}-quantity`}>წონა, ტონა</Label>
+                  <Input id={`declaration-${index}-quantity`} type='number' min='0.000001' step='0.000001' required value={entry.quantityTonnes} onChange={(event) => {
+                    const value = event.target.value
+                    setDeclarations((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, quantityTonnes: value } : item))
+                  }} />
+                </div>
+                {declarationDetails.map(([key, label, type]) => <div key={key}>
+                  <Label htmlFor={`declaration-${index}-${key}`}>{label}</Label>
+                  <Input id={`declaration-${index}-${key}`} type={type || 'text'} required
+                    maxLength={type ? undefined : 500} min={type === 'number' ? '0' : undefined}
+                    max={type === 'number' ? '999999999' : undefined} step={type === 'number' ? '1' : undefined}
+                    pattern={type ? undefined : '.*\\S.*'}
+                    value={entry[key] || ''} onChange={(event) => {
+                      const value = event.target.value
+                      setDeclarations((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, [key]: value } : item))
+                    }} />
+                </div>)}
+              </DeclarationFields>
+            </React.Fragment>)}
+            {newTankNumbers.length > 0 && <Hint>ნახაზზე მოცულობა მ³-შია; ქვემოთ მოცემული რიცხვები თქვენი მითითებით პირობითად ტონებად გამოიყენება. შეამოწმეთ ტევადობები.</Hint>}
+            {newTankNumbers.map((number, index) => <React.Fragment key={number}>
+              <Label htmlFor={`capacity-input-${index}`}>რეზერვუარი № {number} — ტევადობა, ტონა</Label>
+              <Input id={`capacity-input-${index}`} type='number' min='0.000001' step='0.000001' required value={Object.hasOwn(capacities, number) ? capacities[number] : ''} onChange={(event) => { setCapacities({ ...capacities, [number]: event.target.value }); setCapacitiesConfirmed(false) }} />
+            </React.Fragment>)}
+            {newTankNumbers.length > 0 && <Label><input type='checkbox' required checked={capacitiesConfirmed} onChange={(event) => setCapacitiesConfirmed(event.target.checked)} /> დავადასტურე ახალი რეზერვუარების ტევადობები</Label>}
+          </> : modal === 'movement' ? <>
+            <Hint>რეზერვუარი № {selected?.number}</Hint>
+            <Label htmlFor='movement-quantity'>რაოდენობა, ტონა</Label><Input id='movement-quantity' type='number' min='0.000001' step='0.000001' required value={movementForm.quantity} onChange={(event) => setMovementForm({ ...movementForm, quantity: event.target.value })} />
+          </> : <>
+            <Label htmlFor='tank-number'>რეზერვუარის ნომერი</Label><Input id='tank-number' required value={tankForm.number} onChange={(event) => setTankForm({ ...tankForm, number: event.target.value })} />
+            <Label htmlFor='tank-capacity'>ტევადობა, ტონა</Label><Input id='tank-capacity' type='number' min='0.000001' step='0.000001' required value={tankForm.capacity} onChange={(event) => setTankForm({ ...tankForm, capacity: event.target.value })} />
+          </>}
+          {modalError && <ErrorMessage role='alert'>{modalError}</ErrorMessage>}
+          <Actions><Button type='submit' disabled={busy || (modal === 'import' && (!declarations.length || fileErrors.length > 0))}>{busy ? 'მუშავდება...' : 'შენახვა'}</Button><Button type='button' onClick={closeModal} disabled={busy}>გაუქმება</Button></Actions>
+        </form>
+      </Modal>}
+      {limitError && <Modal alert labelledBy='limit-title' onClose={() => setLimitError('')}><DialogHeading><h2 id='limit-title'>რაოდენობის შეზღუდვა</h2></DialogHeading><ErrorMessage>{limitError}</ErrorMessage><Button type='button' onClick={() => setLimitError('')}>გასაგებია</Button></Modal>}
+      </div>
+      <div role='tabpanel' id='tank-panel-declarations' aria-labelledby='tank-tab-declarations' hidden={activeTab !== 'declarations'}>
+        {activeTab === 'declarations' && (isAuthenticated ? <ReservoirDeclarations onDeleted={load} /> : <Hint>დეკლარაციების სანახავად საჭიროა ადმინისტრატორის ავტორიზაცია.</Hint>)}
+      </div>
+    </Page>
   )
 }
 
-const Shell = styled.div`
-  display: flex;
-  width: 100%;
-  height: calc(100vh - 14rem);
-  min-height: 56rem;
-  border-radius: 1.5rem;
-  overflow: hidden;
-  background: #0b1118;
-  color: #e5edf5;
-  font-size: 1.6rem;
-
-  @media (max-width: 900px) {
-    flex-direction: column;
-    height: auto;
-  }
-`
-
-const Sidebar = styled.aside`
-  flex: 0 0 22rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  padding: 1.4rem 1rem;
-  background: #0e151e;
-  border-right: 1px solid #1b2733;
-  overflow-y: auto;
-
-  @media (max-width: 900px) {
-    flex: none;
-    flex-direction: row;
-    flex-wrap: wrap;
-    border-right: none;
-    border-bottom: 1px solid #1b2733;
-  }
-`
-
-const SideTitle = styled.p`
-  margin: 0 0 0.8rem;
-  padding: 0 0.6rem;
-  font-size: 1.3rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: #6b7f93;
-  width: 100%;
-`
-
-const SideItem = styled.button`
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.8rem;
-  padding: 0.9rem 1rem;
-  border: 0;
-  border-radius: 0.8rem;
-  background: ${({ $active }) => ($active ? '#1a2a3a' : 'transparent')};
-  color: ${({ $active }) => ($active ? '#7dd3fc' : '#a9b8c8')};
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-
-  &:hover { background: #162231; }
-  b { font-weight: 600; font-size: 1.5rem; }
-`
-
-const SimBadge = styled.p`
-  margin: auto 0 0;
-  padding: 0.8rem;
-  border-radius: 0.8rem;
-  background: #2a1f0f;
-  color: #fbbf24;
-  font-size: 1.3rem;
-  line-height: 1.4;
-  width: 100%;
-`
-
-const Stage = styled.div`
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  min-height: 44rem;
-
-  canvas { display: block; }
-`
-
-const Panel = styled.div`
-  position: absolute;
-  background: rgba(14, 21, 30, 0.82);
-  border: 1px solid #1f2d3b;
-  border-radius: 1rem;
-  backdrop-filter: blur(6px);
-  pointer-events: none;
-`
-
-const TopStats = styled(Panel)`
-  top: 1.2rem;
-  right: 1.2rem;
-  display: flex;
-  gap: 2rem;
-  padding: 1rem 1.6rem;
-  flex-wrap: wrap;
-`
-
-const StatCell = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  small { color: #8aa0b5; font-size: 1.3rem; }
-  strong { font-size: 2rem; font-weight: 600; }
-`
-
-const TrendCard = styled(Panel)`
-  top: 1.2rem;
-  left: 1.2rem;
-  width: 26rem;
-  padding: 1rem 1.2rem;
-`
-
-const CardTitle = styled.p`
-  margin: 0 0 0.6rem;
-  font-size: 1.5rem;
-  color: #c4d2e0;
-`
-
-const InfoCard = styled(Panel)`
-  bottom: 1.2rem;
-  left: 1.2rem;
-  min-width: 32rem;
-  padding: 1.2rem 1.4rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-`
-
-const InfoTitle = styled.p`
-  margin: 0 0 0.4rem;
-  font-size: 2rem;
-  font-weight: 600;
-  color: #fff;
-`
-
-const InfoRow = styled.div`
-  display: flex;
-  justify-content: space-between;
-  gap: 2rem;
-  span { color: #9fb2c5; }
-  b { font-weight: 600; }
-`
-
-const Hint = styled.p`
-  margin: 0.4rem 0 0;
-  font-size: 1.3rem;
-  color: #6b7f93;
-`
-
-const BarCard = styled(Panel)`
-  bottom: 1.2rem;
-  right: 1.2rem;
-  width: 28rem;
-  padding: 1rem 1.2rem;
-  pointer-events: auto;
-`
-
-const Bars = styled.div`
-  display: flex;
-  align-items: flex-end;
-  gap: 0.5rem;
-  height: 7rem;
-`
-
-const Bar = styled.button`
-  flex: 1;
-  height: 100%;
-  display: flex;
-  align-items: flex-end;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  i {
-    display: block;
-    width: 100%;
-    border-radius: 0.3rem 0.3rem 0 0;
-    background: ${({ $active }) => ($active ? '#38bdf8' : '#2b3b4b')};
-  }
-`
-
-const FloorLabel = styled.div`
-  padding: 0.3rem 0.9rem;
-  border-radius: 99rem;
-  background: rgba(56, 189, 248, 0.14);
-  border: 1px solid rgba(56, 189, 248, 0.4);
-  color: #bae6fd;
-  font-size: 1.6rem;
-  white-space: nowrap;
-`
-
-export default TankFarm3D
+const Page = styled.div`padding: 2rem; color: #233446; background: #edf2f6; min-height: 80vh;`
+const TabList = styled.div`display:flex; flex-wrap:wrap; gap:.6rem; margin-bottom:2rem;`
+const Tab = styled.button`padding:1rem 1.4rem; border-radius:.8rem; background:${({ $active }) => $active ? '#16866e' : '#fff'}; color:${({ $active }) => $active ? '#fff' : '#526774'}; font-size:1.3rem; font-weight:600; cursor:pointer; &:focus-visible{outline:2px solid #16866e; outline-offset:2px;}`
+const Heading = styled.div`display:flex; justify-content:space-between; align-items:center; gap:1.5rem; margin-bottom:2rem; flex-wrap:wrap; h1{font-size:2.4rem;} p{font-size:1.3rem; color:#718493; margin-top:.5rem;}`
+const Button = styled.button`padding:1rem 1.4rem; border-radius:.8rem; background:#e2f5ef; color:#16866e; font-size:1.3rem; font-weight:600; cursor:pointer; &:hover{background:#c9ebe1;} &:disabled{opacity:.5; cursor:wait;} &:focus-visible{outline:2px solid #16866e;}`
+const Stats = styled.div`display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1.2rem; margin-bottom:1.5rem; @media(max-width:850px){grid-template-columns:repeat(2,minmax(0,1fr));} @media(max-width:450px){grid-template-columns:1fr;}`
+const Stat = styled.div`background:#fff; border-radius:1rem; padding:1.5rem; display:flex; flex-direction:column; gap:.7rem; span{font-size:1.2rem;color:#81919c;} strong{font-size:1.8rem;}`
+const Layout = styled.div`display:grid; grid-template-columns:22rem minmax(0,1fr) 28rem; gap:1.5rem; align-items:start; @media(max-width:1200px){grid-template-columns:20rem minmax(0,1fr); } @media(max-width:700px){grid-template-columns:1fr;}`
+const Panel = styled.section`background:#fff; border-radius:1rem; padding:1.5rem; min-width:0;`
+const PanelTitle = styled.h2`font-size:1.5rem; margin-bottom:1.4rem;`
+const RightColumn = styled.div`display:grid; gap:1.5rem; @media(max-width:1200px){grid-column:1 / -1; grid-template-columns:repeat(3,minmax(0,1fr));} @media(max-width:700px){grid-template-columns:1fr;}`
+const ScenePanel = styled.section`position:relative; height:65rem; min-height:45rem; overflow:hidden; background:#edf2f6; border-radius:1rem; canvas{touch-action:none;} @media(max-width:700px){height:48rem;}`
+const SceneHeader = styled.div`position:absolute; z-index:1; left:1.5rem; top:1.5rem; pointer-events:none; h2{font-size:1.5rem;} span{font-size:1.1rem; color:#81919c;}`
+const Empty = styled.div`height:100%; display:grid; place-items:center; color:#81919c; font-size:1.4rem;`
+const TankLabel = styled.button`background:#fff; border:1px solid #d5e4e6; border-radius:.5rem; padding:.4rem .8rem; white-space:nowrap; color:#233446; font-size:1.2rem; cursor:pointer; small{display:block; color:#16866e; font-size:1rem;}`
+const Legend = styled.div`position:absolute; bottom:1rem; left:1rem; display:flex; flex-wrap:wrap; gap:1rem; background:#ffffffd9; padding:.8rem; border-radius:.8rem; span{font-size:1.1rem; display:flex; align-items:center; gap:.4rem;} i{width:.8rem; height:.8rem; border-radius:50%;}`
+const FilterButton = styled.button`display:block; text-align:left; width:100%; padding:.8rem; border-radius:.6rem; color:${({ $active }) => $active ? '#16866e' : '#607484'}; background:${({ $active }) => $active ? '#e5f6f0' : 'transparent'}; font-size:1.2rem; cursor:pointer; overflow-wrap:anywhere; &:focus-visible{outline:2px solid #16866e;}`
+const List = styled.div`max-height:24rem; overflow:auto; margin-top:1rem;`
+const Label = styled.label`display:block; margin:1.2rem 0 .5rem; font-size:1.2rem; font-weight:600;`
+const Input = styled.input`width:100%; padding:1rem; border:1px solid #dce5e9; border-radius:.7rem; font-size:1.3rem; color:#233446; &:focus-visible{outline:2px solid #16866e;}`
+const DeclarationFields = styled.div`display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 1rem; @media(max-width:500px){grid-template-columns:1fr;}`
+const Hint = styled.p`font-size:1.2rem; color:#81919c; line-height:1.6; margin:.8rem 0;`
+const Detail = styled.div`display:flex; justify-content:space-between; gap:1rem; padding:.7rem 0; border-bottom:1px solid #edf2f5; span,strong{font-size:1.2rem;} span{color:#81919c;} strong{text-align:right;}`
+const TankName = styled.h3`font-size:2rem; margin-bottom:1rem;`
+const Actions = styled.div`display:flex; gap:.8rem; flex-wrap:wrap; margin-top:1.5rem;`
+const ErrorMessage = styled.div`padding:1rem; background:#fee2e2; color:#922e35; border-radius:.7rem; font-size:1.2rem; margin:1rem 0; button{background:none;color:inherit;text-decoration:underline;cursor:pointer;font-size:inherit;}`
+const Dialog = styled.dialog`width:min(calc(100% - 3rem),48rem); max-height:90vh; margin:auto; overflow:auto; background:white; color:#233446; border-radius:1.2rem; padding:2rem; &::backdrop{background:#10233188;}`
+const DialogHeading = styled.div`display:flex; justify-content:space-between; gap:1rem; align-items:center; h2{font-size:1.8rem;} button{font-size:2.4rem;background:none;cursor:pointer;color:#526774;}`

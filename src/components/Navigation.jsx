@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom'
 import styled from 'styled-components'
 import { DashDivSty, DashPsty, LinkSty, NavDivSty, NavP, NavCont, CopyRight } from '../styledComponents/StyledComponents'
 import { motion } from 'framer-motion';
+import { useAdminAuth } from './AdminAuthProvider'
 
 
 import graph from '../assets/graph.svg'
@@ -125,7 +126,7 @@ const ExportNavIcon = styled(motion.span)`
   -webkit-mask: url(${exportIcon}) center / contain no-repeat;
 `
 
-const CalculatorNavIcon = styled.span`
+const NavLineIcon = styled.span`
   display: grid;
   width: 2.6rem;
   height: 2.6rem;
@@ -169,6 +170,7 @@ const ExportSubMenu = styled.div`
 
 const Navigation = ({ isMenuOpen = true, onLinkClick }) => {
   const { pathname } = useLocation()
+  const { isAuthenticated } = useAdminAuth()
 
   const isClicked1 = pathname === '/'
   const isClicked2 = pathname === '/wastage'
@@ -181,6 +183,7 @@ const Navigation = ({ isMenuOpen = true, onLinkClick }) => {
   const isClicked9 = pathname === '/export/archived'
   const isClicked10 = pathname === '/export/settings'
   const isClicked11 = pathname === '/invoices'
+  const isClicked12 = pathname === '/tank-farm'
   const isPenaltyCalculator = pathname === '/penalty-calculator'
   const isTests = pathname === '/tests'
   const [isExportOpen, setIsExportOpen] = useState(pathname.startsWith('/export'))
@@ -233,12 +236,12 @@ const Navigation = ({ isMenuOpen = true, onLinkClick }) => {
 
             <motion.div variants={childrenVariants}>
               <LinkSty to='/penalty-calculator' onClick={closeMenu}>
-                <CalculatorNavIcon $isActive={isPenaltyCalculator} aria-hidden='true'>
+                <NavLineIcon $isActive={isPenaltyCalculator} aria-hidden='true'>
                   <svg viewBox='0 0 24 24' fill='none'>
                     <rect x='5' y='3' width='14' height='18' rx='2' stroke='currentColor' strokeWidth='1.8' />
                     <path d='M8 7h8M8 11h2m4 0h2m-8 4h2m4 0h2m-8 3h2m4 0h2' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round' />
                   </svg>
-                </CalculatorNavIcon>
+                </NavLineIcon>
                 <NavP text='ჯარიმის კალკულატორი' isClicked={isPenaltyCalculator}/>
               </LinkSty>
             </motion.div>
@@ -252,11 +255,11 @@ const Navigation = ({ isMenuOpen = true, onLinkClick }) => {
 
             <motion.div variants={childrenVariants}>
               <LinkSty to='/tests' onClick={closeMenu}>
-                <CalculatorNavIcon $isActive={isTests} aria-hidden='true'>
+                <NavLineIcon $isActive={isTests} aria-hidden='true'>
                   <svg viewBox='0 0 24 24' fill='none'>
                     <path d='M9 12h6m-6 4h6M7 3h6l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round' strokeLinejoin='round' />
                   </svg>
-                </CalculatorNavIcon>
+                </NavLineIcon>
                 <NavP text='ტესტები' isClicked={isTests}/>
               </LinkSty>
             </motion.div>
@@ -326,6 +329,18 @@ const Navigation = ({ isMenuOpen = true, onLinkClick }) => {
                         <NavP text='ინვოისების მართვა' isClicked={isClicked11}/>
                       </LinkSty>
                     </motion.div>
+
+            {isAuthenticated && <motion.div variants={childrenVariants}>
+                <LinkSty to='/tank-farm' onClick={closeMenu}>
+                    <NavLineIcon $isActive={isClicked12} aria-hidden='true'>
+                      <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round' strokeLinejoin='round'>
+                        <ellipse cx='12' cy='6' rx='8' ry='3' />
+                        <path d='M4 6v12c0 1.66 3.58 3 8 3s8-1.34 8-3V6M4 14c0 1.66 3.58 3 8 3s8-1.34 8-3' />
+                      </svg>
+                    </NavLineIcon>
+                    <NavP text='რეზერვუარების მართვა' isClicked={isClicked12}/>
+                </LinkSty>
+            </motion.div>}
 
             <motion.div variants={childrenVariants}>
                 <LinkSty to='/livemap' onClick={closeMenu}>

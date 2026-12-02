@@ -11,6 +11,7 @@ import {
   removeOption,
 } from './export-routes.js';
 import invoiceRoutes from './invoice-routes.js';
+import reservoirRoutes from './reservoir-routes.js';
 import { getAdminSession, loginAdmin, requireAdmin } from './admin-auth.js';
 import {
   dismissVessel,
@@ -45,6 +46,7 @@ app.use(express.json());
 app.post('/api/auth/login', loginAdmin);
 app.get('/api/auth/session', getAdminSession);
 app.use('/api/invoices', invoiceRoutes);
+app.use('/api/reservoirs', reservoirRoutes);
 
 const AISSTREAM_API_KEY = process.env.AISSTREAM_API_KEY;
 const clients = new Map();
