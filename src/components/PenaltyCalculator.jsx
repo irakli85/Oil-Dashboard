@@ -84,6 +84,15 @@ const NaturalLossCalculator = () => {
               onChange={updateValue}
             />
           </Field>
+          <ClearButton
+            type='button'
+            onClick={() => setValues({ quantity: '', lossPercent: '' })}
+            aria-label='მონაცემების გასუფთავება'
+            title='მონაცემების გასუფთავება'
+          >
+            <ClearIcon aria-hidden='true' />
+            მონაცემების გასუფთავება
+          </ClearButton>
         </Fields>
       </Card>
 
@@ -357,6 +366,15 @@ const PenaltyCalculator = () => {
                     onChange={updateDateValue}
                   />
                 </Field>
+                <ClearButton
+                  type='button'
+                  onClick={() => setDateValues({ ...initialDateValues })}
+                  aria-label='მონაცემების გასუფთავება'
+                  title='მონაცემების გასუფთავება'
+                >
+                  <ClearIcon aria-hidden='true' />
+                  მონაცემების გასუფთავება
+                </ClearButton>
               </Fields>
             </Card>
 
@@ -527,7 +545,7 @@ const ClearButton = styled.button`
 
   &:hover {
     border-color: #dfe8e4;
-    background: #fff;
+    background: #fee2e2;
     color: #53645d;
   }
 
