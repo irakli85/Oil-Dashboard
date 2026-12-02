@@ -53,7 +53,7 @@ const Measurment = () => {
           description='ნავთობისა და ნავთობპროდუქტების რაოდენობის გაზომვის მეთოდების დასაშვები ცდომილების ნორმები'
           icon={measureIcon}
         />
-        <TableScroll><Table>
+        <TableScroll><Table $hasSummary={hasResidualValue}>
           <Tr>
             <Th colSpan={3}>ნავთობპროდუქტების რაოდენობა</Th>
             <Th colSpan={2}>ცდომილება</Th>
@@ -79,13 +79,12 @@ const Measurment = () => {
             <TdRes norm={percentage < 0.5 ? true : false }>{percentage === 'Infinity' ? '' : isNaN(percentage) ? (0 + '%') : (percentage + ' %')}</TdRes>
           </Tr>
           {hasResidualValue && (
-            <Tr>
-              <TdInp />
+            <TotalRow>
+              <TotalOffset />
               <TdTotal colSpan={2}>
                 ჯამი: <strong>{measuredTotal.toLocaleString('ka-GE', { maximumFractionDigits: 10 })} კგ</strong>
               </TdTotal>
-              <TdInp colSpan={2} />
-            </Tr>
+            </TotalRow>
           )}
         </Table></TableScroll>
         <H2>აზომვის მეთოდები</H2>
@@ -192,6 +191,7 @@ export const Table = styled.table`
   min-width: 64rem;
   height: 100%;
   border: solid 2px gray;
+  border-bottom: ${props => props.$hasSummary ? 'none' : 'solid 2px gray'};
   margin-top: 5rem;
   border-collapse: collapse;
 
@@ -242,6 +242,12 @@ export const TdInp = styled.td`
   text-align: center;  
 `
 
+const TotalOffset = styled(TdInp)`
+  border-left: hidden;
+  border-right: none;
+  border-bottom: hidden;
+`
+
 const TdCond = styled.td`
   font-size: 2rem;
   border: solid 2px gray;
@@ -253,6 +259,10 @@ const TdCond = styled.td`
 export const Tr = styled.tr`
   border: solid 2px gray;
   height:100%;
+`
+
+const TotalRow = styled(Tr)`
+  border: none;
 `
 
 export const Input = styled.input`

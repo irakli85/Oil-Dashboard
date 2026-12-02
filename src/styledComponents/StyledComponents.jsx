@@ -22,7 +22,7 @@ export const AsideSty = styled.div`
 
 export const ContentSty = styled.div`
     flex: 1;
-    background:  #fff;
+    background: #F3E8FF;
     border-radius: 0 1.5rem  1.5rem 0;
     padding: 1rem;
     min-width: 0;
