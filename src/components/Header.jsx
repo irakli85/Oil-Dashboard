@@ -75,6 +75,10 @@ const Header = ({
     }
   }
 
+  const handleLogout = () => {
+    logout()
+    window.location.assign('https://oil-dashboard.vercel.app/')
+  }
 
   return (
     <HeadDivSty>
@@ -144,7 +148,7 @@ const Header = ({
               <P1>{isAuthenticated ? 'admin' : 'არ ხართ შესული'}</P1>
             </div>
             {isAuthenticated ? (
-              <AuthButton $logout type="button" onClick={logout}>გასვლა</AuthButton>
+              <AuthButton $logout type="button" onClick={handleLogout}>გასვლა</AuthButton>
             ) : (
               <AuthButton $login type="button" disabled={!authReady} onClick={() => setIsLoginOpen(true)}>შესვლა</AuthButton>
             )}
