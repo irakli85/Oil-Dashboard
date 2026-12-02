@@ -22,6 +22,8 @@ const Measurment = () => {
   const effectiveRealNum = residualNum === null || residualNum === ''
     ? realNum
     : Number(realNum || 0) + Number(residualNum)
+  const hasResidualValue = residualNum !== null && residualNum !== ''
+  const measuredTotal = Number(realNum || 0) + Number(residualNum || 0)
   let difference = Math.abs(docNum-effectiveRealNum).toFixed(0)
   let percentage = Math.abs(((docNum-effectiveRealNum)/docNum) * 100).toFixed(2)
 
@@ -76,6 +78,15 @@ const Measurment = () => {
             <TdRes norm={percentage < 0.5 ? true : false }>{difference + ' კგ'} </TdRes>
             <TdRes norm={percentage < 0.5 ? true : false }>{percentage === 'Infinity' ? '' : isNaN(percentage) ? (0 + '%') : (percentage + ' %')}</TdRes>
           </Tr>
+          {hasResidualValue && (
+            <Tr>
+              <TdInp />
+              <TdTotal colSpan={2}>
+                ჯამი: <strong>{measuredTotal.toLocaleString('ka-GE', { maximumFractionDigits: 10 })} კგ</strong>
+              </TdTotal>
+              <TdInp colSpan={2} />
+            </Tr>
+          )}
         </Table></TableScroll>
         <H2>აზომვის მეთოდები</H2>
         <TableScroll><Table>
@@ -209,6 +220,20 @@ const TdRes = styled.td`
   padding: 1rem;
   color: ${props => props.norm === true ? '#1aac83' : '#e7195a'};
   font-weight: 900;
+`
+
+const TdTotal = styled.td`
+  font-size: 1.6rem;
+  border: solid 2px gray;
+  text-align: center;
+  padding: 1rem;
+  color: #1aac83;
+  white-space: nowrap;
+
+  strong {
+    font-size: inherit;
+    font-weight: 900;
+  }
 `
 
 export const TdInp = styled.td`
