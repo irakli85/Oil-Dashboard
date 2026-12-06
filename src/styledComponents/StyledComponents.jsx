@@ -97,6 +97,7 @@ export const HeadDivSty = styled.header`
     width: 100%;
     min-height: 12rem;
     background: #fff;
+    border-radius: 1.5rem;
     padding: 3.5rem 4rem;
     align-items: center;
     justify-content: space-between;

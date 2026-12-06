@@ -859,6 +859,7 @@ const Aside = styled.div`
   width: 25%;
   min-width: 0;
   background-color: white;
+  border-radius: 1.5rem 0 0 1.5rem;
   padding: 1rem;
 
   @media (max-width: 640px) {
@@ -1069,19 +1070,21 @@ const Content = styled.div`
   position: relative;
   width: 75%;
   min-width: 0;
-  height: 100vh;
+  min-height: 100vh;
   background-color: gainsboro;
 
   @media (max-width: 640px) {
     width: auto;
     flex: 1 1 0;
     height: 100%;
+    min-height: 0;
   }
 `
 
 const LiveMap = styled(MapContainer)`
   width: 100%;
   height: 100%;
+  border-radius: 0 1.5rem 1.5rem 0;
 
   && .leaflet-popup-content {
     min-width: 180px;
