@@ -23,6 +23,7 @@ import {
 } from '../services/notificationsApi'
 
 const Tests = lazy(() => import('./Tests'))
+const GasolineQuality = lazy(() => import('./GasolineQuality'))
 
 const SITE_URL = 'https://oil-dashboard.vercel.app'
 const ROUTE_METADATA = {
@@ -45,6 +46,10 @@ const ROUTE_METADATA = {
   '/docs': {
     title: 'დოკუმენტები | Oil Dashboard',
     description: 'ბათუმის ნავთობტერმინალის ოპერაციებთან დაკავშირებული დოკუმენტები და ცნობარები.',
+  },
+  '/quality': {
+    title: 'ხარისხის შესაბამისობა | Oil Dashboard',
+    description: 'ბენზინის ხარისხის მაჩვენებლების შედარება საქართველოს სტანდარტთან.',
   },
   '/tests': {
     title: 'ტესტები | Oil Dashboard',
@@ -222,6 +227,7 @@ const Content = () => {
             <Route path='/oilprice' element={<OilPrice/>}/>
             <Route path='/penalty-calculator' element={<PenaltyCalculator/>}/>
             <Route path='/docs' element={<Docs/>}/>
+            <Route path='/quality' element={<Suspense fallback={<div>იტვირთება...</div>}><GasolineQuality/></Suspense>}/>
             <Route path='/tests' element={<Suspense fallback={<div>იტვირთება...</div>}><Tests/></Suspense>}/>
             <Route path='/terminals' element={<Terminals/>}/>
             <Route path='/sanctioned-vessels' element={<SanctionedVessels/>}/>

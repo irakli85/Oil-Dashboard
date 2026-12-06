@@ -186,6 +186,7 @@ const Navigation = ({ isMenuOpen = true, onLinkClick }) => {
   const isClicked12 = pathname === '/tank-farm'
   const isPenaltyCalculator = pathname === '/penalty-calculator'
   const isTests = pathname === '/tests'
+  const isQuality = pathname === '/quality'
   const [isExportOpen, setIsExportOpen] = useState(pathname.startsWith('/export'))
 
     const closeMenu = () => {
@@ -243,6 +244,18 @@ const Navigation = ({ isMenuOpen = true, onLinkClick }) => {
                   </svg>
                 </NavLineIcon>
                 <NavP text='ჯარიმის კალკულატორი' isClicked={isPenaltyCalculator}/>
+              </LinkSty>
+            </motion.div>
+
+            <motion.div variants={childrenVariants}>
+              <LinkSty to='/quality' onClick={closeMenu}>
+                <NavLineIcon $isActive={isQuality} aria-hidden='true'>
+                  <svg viewBox='0 0 24 24' fill='none'>
+                    <path d='M12 2 4 5v6c0 5 3.5 8.5 8 11 4.5-2.5 8-6 8-11V5l-8-3Z' stroke='currentColor' strokeWidth='1.8' />
+                    <path d='m8 12 2.5 2.5L16 9' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round' strokeLinejoin='round' />
+                  </svg>
+                </NavLineIcon>
+                <NavP text='ხარისხის შესაბამისობა' isClicked={isQuality}/>
               </LinkSty>
             </motion.div>
 

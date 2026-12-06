@@ -27,6 +27,16 @@ The declarations tab and its API require administrator authentication. It lists 
 
 Administrators can delete a declaration after confirmation. Its weight is subtracted from the current reservoir balance, or the balance is set to zero if it is smaller; the reservoir remains. The declaration details and identifier are removed, while the original movement and, if needed, a corrective subtraction remain in the movement history.
 
+## Fuel quality comparison
+
+The `/quality` page compares the selected gasoline indicators against the limits in the bundled Government Decree No. 124. It does not check the gasoline grade or octane number and is not a complete legal compliance determination. Vapor pressure is compared against 80 kPa throughout the year; the page and printout explain that this legal limit applies only from May 1 through September 30.
+
+Diesel uses the seven requirements effective from 2023 in the bundled Decree No. 238, including a strictly greater than 55°C flash point. Cetane values marked as informational only are not evaluated; review the certificate's methods and notes. The page does not determine legal exceptions or provide a complete legal assessment.
+
+Text PDFs and English scanned PDFs (when the OCR option is selected) are processed in the browser. OCR assets are served by the application; the certificate is not sent to an external OCR service or saved. Extraction depends on the certificate format and scan quality. Asterisks on extracted results are retained as a warning to check the laboratory's note; comparison uses the extracted numeric limit. The user must review and correct values before saving or printing. Missing, ambiguous, or incompatible measurements are shown as a dash rather than a compliance status. Only physically compatible units are converted; mass and volume percentages are not interchangeable without additional data.
+
+All users can create and view up to the latest 200 saved results. The configured PostgreSQL database stores the product and entered measurements, not the PDF. Diesel reports use a separate table so existing gasoline reports remain unchanged. Printing uses the browser's print dialog. Run `node --test src/services/gasolineQuality.test.js src/services/gasolineExtraction.test.js server/quality-routes.test.js` for focused checks.
+
 Capacity suggestions for some reservoir numbers are based on the supplied `bot1.pdf` drawing and must be confirmed or corrected; missing or ambiguous capacities are entered manually. The drawing labels volumes in cubic metres. **At the user's request the same numeric values are treated as tonnes**, not converted using density; these values are not a physical volume-to-mass conversion and must not be used as a safety-rated capacity. Quantities are shown and entered in tonnes; the API and database store kilograms. The 3D layout is schematic, not a physical map.
 
 Fill indicators are green below 80%, yellow from 80% to below 95%, and red from 95%. Run the focused tests with `node --test server/reservoir-db.test.js server/reservoir-routes.test.js src/services/declarationFields.test.js`; database tests use an isolated in-memory PostgreSQL instance.
