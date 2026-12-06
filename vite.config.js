@@ -8,6 +8,8 @@ const ocrAssets = {
   'tesseract-core-lstm.wasm.js': 'node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js',
   'tesseract-core-simd-lstm.wasm.js': 'node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js',
   'eng.traineddata.gz': 'node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
+  'ort-wasm-simd-threaded.wasm': 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm',
+  'ort-wasm-simd-threaded.mjs': 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs',
 }
 
 function localOcrAssets() {
@@ -17,7 +19,7 @@ function localOcrAssets() {
       server.middlewares.use('/ocr', (req, res, next) => {
         const name = decodeURIComponent((req.url || '').split('?')[0].replace(/^\//, ''))
         if (!Object.hasOwn(ocrAssets, name)) return next()
-        res.setHeader('Content-Type', name.endsWith('.js') ? 'text/javascript' : 'application/octet-stream')
+        res.setHeader('Content-Type', name.endsWith('.js') || name.endsWith('.mjs') ? 'text/javascript' : name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream')
         res.end(readFileSync(resolve(ocrAssets[name])))
       })
     },
@@ -31,6 +33,9 @@ function localOcrAssets() {
 
 export default defineConfig({
   plugins: [react(), localOcrAssets()],
+  resolve: {
+    alias: [{ find: /^onnxruntime-web$/, replacement: resolve('node_modules', 'onnxruntime-web', 'dist', 'ort.wasm.min.mjs') }],
+  },
   server: {
     watch: {
       ignored: ['**/dist/**'],

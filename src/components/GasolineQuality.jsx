@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import styled, { createGlobalStyle } from 'styled-components'
 import { dieselStandards, evaluateMeasurement, gasolineStandards, unitsByType } from '../services/gasolineQuality'
 import { readGasolinePdf } from '../services/gasolinePdf'
@@ -42,8 +42,19 @@ const Page = styled.section`
   .upload label { display: flex; flex-direction: column; gap: .6rem; font-weight: 600; }
   .upload .fuel-type { margin-right: 1.2rem; }
   .upload select { min-height: 4.4rem; }
-  .upload .check { flex: 0 0 100%; flex-direction: row; align-items: center; font-weight: 400; }
   .upload ~ [role='status'] { margin-top: 1.6rem; }
+  .processing-status { color: #b45309; font-weight: 600; }
+  .processing-dots { display: inline-flex; gap: .1em; margin-left: .1em; }
+  .processing-dots span { display: inline-block; animation: processing-dot 1.2s ease-in-out infinite; }
+  .processing-dots span:nth-child(2) { animation-delay: .2s; }
+  .processing-dots span:nth-child(3) { animation-delay: .4s; }
+  @keyframes processing-dot {
+    0%, 60%, 100% { opacity: .3; transform: translateY(0); }
+    30% { opacity: 1; transform: translateY(-.15em); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .processing-dots span { animation: none; opacity: 1; transform: none; }
+  }
   .file-picker { display: flex; align-items: center; gap: 1rem; min-width: 0; max-width: 100%; }
   .file-picker input { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
   .file-picker-button { display: inline-flex; align-items: center; gap: .7rem; min-height: 4.4rem; padding: 0 1.3rem; border: 1px solid #b8dccc; border-radius: .8rem; color: #24634f; background: #e7f5ef; cursor: pointer; white-space: nowrap; }
@@ -53,11 +64,14 @@ const Page = styled.section`
   .file-picker input:not(:disabled) + .file-picker-button:hover { background: #d7eee3; }
   .file-name { max-width: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #64748b; font-weight: 400; }
   .message { color: #a53a35; font-weight: 600; }
+  .extraction-message { margin-top: 1.6rem; }
+  .extraction-message .status-badge { max-width: 100%; text-align: left; white-space: normal; }
   .hint { color: #64748b; }
   .actions { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 1.6rem; align-items: center; }
   .print-action { display: inline-flex; align-items: center; gap: .8rem; }
   .print-action svg { width: 1.8rem; height: 1.8rem; }
   .review-actions { margin-top: 2rem; }
+  .review-actions input[type='checkbox'] { accent-color: #168565; }
   .secondary { color: #24634f; background: #e7f5ef; }
   .table-scroll { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; min-width: 74rem; }
@@ -81,6 +95,10 @@ const Page = styled.section`
   .vapor-info { margin-top: 1.2rem; padding: 1.2rem; border-left: 3px solid #168565; background: #f3faf7; }
   .history { display: flex; flex-wrap: wrap; gap: .8rem; }
   .history button { color: #405365; background: #f1f5f9; font-weight: 500; }
+  .missing-dialog { width: min(calc(100% - 3rem), 48rem); max-height: 85vh; margin: auto; overflow: auto; background: white; color: #233447; border: 0; border-radius: 1.2rem; padding: 2rem; box-shadow: 0 16px 48px #10233130; }
+  .missing-dialog::backdrop { background: #10233188; }
+  .missing-dialog p { margin: 0 0 1.2rem; }
+  .missing-dialog ul { margin: 0 0 2rem; padding-left: 2rem; line-height: 1.6; }
   .print-only { display: none; }
   @media (max-width: 700px) { padding: 1rem; .card { padding: 1.4rem; } h1 { font-size: 2.3rem; } }
   @media (max-width: 560px) { .category-heading h1 { font-size: 2.3rem; } .category-heading p { font-size: 1.35rem; } }
@@ -94,15 +112,42 @@ const standardsFor = (type) => type === 'diesel' ? dieselStandards : gasolineSta
 const blankMeasurements = (type = 'gasoline') => Object.fromEntries(standardsFor(type).map((standard) => [standard.id, { value: '', unit: standard.unit }]))
 
 async function request(options) {
-  const response = await fetch('/api/quality', options)
-  const data = await response.json()
-  if (!response.ok) throw new Error(data.error || 'მონაცემების დამუშავება ვერ მოხერხდა')
+  let response
+  try {
+    response = await fetch('/api/quality', options)
+  } catch (error) {
+    console.error('[quality api] request failed', error)
+    throw new Error('სერვერთან დაკავშირება ვერ მოხერხდა')
+  }
+  if (!response.ok && !response.headers.get('content-type')?.includes('application/json')) {
+    throw new Error(`სერვერთან დაკავშირება ვერ მოხერხდა (HTTP ${response.status})`)
+  }
+  let data
+  try {
+    data = await response.json()
+  } catch (error) {
+    console.error('[quality api] invalid response', error)
+    throw new Error(`სერვერმა არასწორი პასუხი დააბრუნა (HTTP ${response.status})`)
+  }
+  if (!response.ok) throw new Error(data.error || `მონაცემების დამუშავება ვერ მოხერხდა (HTTP ${response.status})`)
   return data
+}
+
+function MissingMeasurementsDialog({ labels, onClose }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    ref.current.showModal()
+  }, [])
+  return <dialog ref={ref} className='missing-dialog' aria-labelledby='missing-measurements-title' aria-describedby='missing-measurements-description' onCancel={(event) => { event.preventDefault(); onClose() }} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onClose() } }}>
+    <h2 id='missing-measurements-title'>მონაცემების ხელით შევსება</h2>
+    <p id='missing-measurements-description'>შემდეგი მაჩვენებლების ამოკითხვა ვერ მოხერხდა. მონაცემები შეავსეთ ხელით:</p>
+    <ul>{labels.map((label) => <li key={label}>{label}</li>)}</ul>
+    <button type='button' onClick={onClose}>გასაგებია</button>
+  </dialog>
 }
 
 export default function GasolineQuality() {
   const [file, setFile] = useState(null)
-  const [ocr, setOcr] = useState(false)
   const [fuelType, setFuelType] = useState('gasoline')
   const [product, setProduct] = useState('ბენზინი')
   const [measurements, setMeasurements] = useState(blankMeasurements)
@@ -113,6 +158,8 @@ export default function GasolineQuality() {
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState('')
   const [message, setMessage] = useState('')
+  const [messageVariant, setMessageVariant] = useState('')
+  const [missingMeasurements, setMissingMeasurements] = useState([])
 
   useEffect(() => {
     let active = true
@@ -132,6 +179,7 @@ export default function GasolineQuality() {
     setMeasurements(blankMeasurements(type))
     setReviewed(false)
     setMessage('')
+    setMessageVariant('')
   }
 
   function changeMeasurement(id, key, value) {
@@ -140,21 +188,35 @@ export default function GasolineQuality() {
   }
 
   async function importPdf() {
-    if (!file) return setMessage('აირჩიეთ სერტიფიკატის PDF')
+    if (!file) {
+      setMessageVariant('')
+      return setMessage('აირჩიეთ სერტიფიკატის PDF')
+    }
     setBusy(true)
     setReviewed(false)
     setMessage('')
+    setMessageVariant('')
     try {
-      const extracted = await readGasolinePdf(file, ocr, setProgress, standards)
+      const extracted = await readGasolinePdf(file, setProgress, standards)
       const next = blankMeasurements(fuelType)
+      let count = 0
       for (const [id, entry] of Object.entries(extracted)) {
         const standard = standards.find((item) => item.id === id)
-        if (standard && unitsByType[standard.unit].includes(entry.unit)) next[id] = entry
+        if (standard && unitsByType[standard.unit].includes(entry.unit)) { next[id] = entry; count += 1 }
+      }
+      setMissingMeasurements(standards.filter((standard) => !next[standard.id].value).map((standard) => standard.label))
+      if (!count) {
+        setMessage('მაჩვენებლების ამოცნობა ვერ მოხერხდა. შეავსეთ მონაცემები ხელით და გადაამოწმეთ სერტიფიკატთან.')
+        return
       }
       setMeasurements(next)
       setProduct(fuelType === 'diesel' ? 'დიზელი' : 'ბენზინი')
       setReviewed(false)
-      setMessage(`ამოიცნო ${Object.keys(extracted).length} მაჩვენებელი. აუცილებლად გადაამოწმეთ სერტიფიკატთან.`)
+      const complete = count === standards.length
+      setMessageVariant(complete ? 'pass' : 'fail')
+      setMessage(complete
+        ? `ამოიცნო ყველა საჭირო (${count}) მაჩვენებელი. აუცილებლად გადაამოწმეთ სერტიფიკატთან თანხვედრა`
+        : `ამოიცნო ${count} მაჩვენებელი. აუცილებლად გადაამოწმეთ სერტიფიკატთან.`)
     } catch (error) {
       console.error('[quality pdf]', error)
       setMessage(`PDF-ის დამუშავება ვერ მოხერხდა: ${error.message}`)
@@ -167,6 +229,7 @@ export default function GasolineQuality() {
   async function save() {
     setBusy(true)
     setMessage('')
+    setMessageVariant('')
     try {
       const data = await request({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ product, measurements, fuelType }) })
       setReports((current) => [data.report, ...current].slice(0, 200))
@@ -189,10 +252,12 @@ export default function GasolineQuality() {
     setMeasurements(report.measurements)
     setReviewed(false)
     setMessage('')
+    setMessageVariant('')
   }
 
   return <Page>
     <PrintStyles />
+    {missingMeasurements.length > 0 && <MissingMeasurementsDialog labels={missingMeasurements} onClose={() => setMissingMeasurements([])} />}
     <div className='screen-only'>
       <div className='category-heading'><CategoryHeader title='ხარისხის შესაბამისობა' description='ბენზინისა და დიზელის ხარისხის სერტიფიკატის მაჩვენებლების შედარება საქართველოს მთავრობის დადგენილებების მოთხოვნებთან' icon={qualityIcon} /></div>
       <div className='card'>
@@ -202,10 +267,9 @@ export default function GasolineQuality() {
           <label className='fuel-type'>საწვავის ტიპი<select value={fuelType} disabled={busy} onChange={(event) => changeFuelType(event.target.value)}><option value='gasoline'>ბენზინი</option><option value='diesel'>დიზელი</option></select></label>
           <label>ხარისხის სერტიფიკატი (PDF)<span className='file-picker'><input type='file' aria-label='ხარისხის სერტიფიკატი (PDF)' aria-describedby='quality-file-name' disabled={busy} accept='.pdf,application/pdf' onChange={(event) => { setFile(event.target.files?.[0] || null); setReviewed(false) }} /><span className='file-picker-button' aria-hidden='true'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round' strokeLinejoin='round'><path d='M12 16V4m-4 4 4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3'/></svg>აირჩიე ფაილი</span><span id='quality-file-name' className='file-name' title={file?.name}>{file?.name || 'ფაილი არ არის არჩეული'}</span></span></label>
           <button type='button' disabled={busy} onClick={importPdf}>მონაცემების ამოცნობა</button>
-          <label className='check'><input type='checkbox' disabled={busy} checked={ocr} onChange={(event) => setOcr(event.target.checked)} /> სკანირებული PDF — ინგლისური OCR</label>
         </div>
-        {busy && <p role='status'>მუშავდება... {progress}</p>}
-        {message && <p role='status' className='message'>{message}</p>}
+        {busy && <p role='status' className='processing-status'>მუშავდება<span className='processing-dots' aria-hidden='true'><span>.</span><span>.</span><span>.</span></span>{progress && ` ${progress}`}</p>}
+        {message && <p role='status' className={messageVariant ? `extraction-message status-${messageVariant}` : 'message'}>{messageVariant ? <span className='status-badge'>{message}</span> : message}</p>}
       </div>
     </div>
     <div className='card quality-print'>

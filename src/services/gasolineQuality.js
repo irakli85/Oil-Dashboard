@@ -2,8 +2,8 @@ export const gasolineStandards = [
   { id: 'lead', label: 'ტყვიის შემცველობა', unit: 'mg/l', limit: 5, direction: 'max', pattern: /\blead\b/i },
   { id: 'sulfur', label: 'გოგირდის შემცველობა', unit: 'mg/kg', limit: 10, direction: 'max', pattern: /\bsul(?:ph|f)ur\b/i },
   { id: 'vapor', label: 'ნაჯერი ორთქლის წნევა', unit: 'kPa', limit: 80, direction: 'max', pattern: /\bvapou?r pressure\b/i },
-  { id: 'e100', label: '100°C-ზე აორთქლებული მოცულობითი წილი', unit: '% v/v', limit: 46, direction: 'min', pattern: /(?:evaporat.*100\s*°?\s*c|e\s*100\b)/i },
-  { id: 'e150', label: '150°C-ზე აორთქლებული მოცულობითი წილი', unit: '% v/v', limit: 75, direction: 'min', pattern: /(?:evaporat.*150\s*°?\s*c|e\s*150\b)/i },
+  { id: 'e100', label: '100°C-ზე აორთქლებული მოცულობითი წილი', unit: '% v/v', limit: 46, direction: 'min', pattern: /(?:evaporat.*100\s*°?\s*c|100\s*°?\s*c\s*evaporated|e\s*100\b)/i },
+  { id: 'e150', label: '150°C-ზე აორთქლებული მოცულობითი წილი', unit: '% v/v', limit: 75, direction: 'min', pattern: /(?:evaporat.*150\s*°?\s*c|150\s*°?\s*c\s*evaporated|e\s*150\b)/i },
   { id: 'olefins', label: 'ოლეფინების მოცულობითი წილი', unit: '% v/v', limit: 18, direction: 'max', pattern: /\bolefins?\b/i },
   { id: 'aromatics', label: 'არომატული ნახშირწყალბადების მოცულობითი წილი', unit: '% v/v', limit: 35, direction: 'max', pattern: /\baromatics?\b/i },
   { id: 'benzene', label: 'ბენზოლის მოცულობითი წილი', unit: '% v/v', limit: 1, direction: 'max', pattern: /\bbenzene\b/i },
@@ -20,11 +20,11 @@ export const gasolineStandards = [
 export const dieselStandards = [
   { id: 'cetane', label: 'ცეტანის რიცხვი', unit: 'რიცხვი', limit: 51, direction: 'min', pattern: /\bcetane\s+number\b/i },
   { id: 'sulfur', label: 'გოგირდის შემცველობა', unit: 'mg/kg', limit: 10, direction: 'max', pattern: /\bsul(?:ph|f)ur\b/i },
-  { id: 'density', label: 'სიმკვრივე 15°C-ზე', unit: 'kg/m³', limit: 845, direction: 'max', pattern: /\bdensity\s+at\s+15\b/i },
-  { id: 'polycyclic', label: 'პოლიციკლური არომატული ნახშირწყალბადების მასური წილი', unit: '% m/m', limit: 11, direction: 'max', pattern: /\bpoly(?:cyclic|rycfic)\s+aromatic\s+hydrocarbons\b/i },
-  { id: 'distillation', label: 'დისტილაცია: 95%-ის გამოხდის ტემპერატურა', unit: '°C', limit: 360, direction: 'max', pattern: /\b95\s*%\s*(?:recovered|evaporated|distilled)\b/i },
-  { id: 'flash', label: 'აფეთქების ტემპერატურა (დახურულ ტიგელში)', unit: '°C', limit: 55, direction: 'min', exclusive: true, pattern: /\bflash\s+point\b(?=.*\b(?:pmcc|closed|pensky|d\s*93|2719)\b)/i },
-  { id: 'water', label: 'წყლის შემცველობა', unit: 'mg/kg', limit: 200, direction: 'max', pattern: /\bwater\s+content\b/i },
+  { id: 'density', label: 'სიმკვრივე 15°C-ზე', unit: 'kg/m³', limit: 845, direction: 'max', pattern: /\bdensity\s+at\s*15(?:\s*(?:°|deg)?\s*c)?\b/i },
+  { id: 'polycyclic', label: 'პოლიციკლური არომატული ნახშირწყალბადების მასური წილი', unit: '% m/m', limit: 11, direction: 'max', pattern: /\bpoly\s*(?:cyclic|rycfic)\s+aromatic\s+hydrocarbons\b/i },
+  { id: 'distillation', label: 'დისტილაცია: 95%-ის გამოხდის ტემპერატურა', unit: '°C', limit: 360, direction: 'max', pattern: /\b95\s*%\s*(?:\(?\s*v\s*\/\s*v\s*\)?\s*)?(?:recovered|evaporated|distilled)\b/i },
+  { id: 'flash', label: 'აფეთქების ტემპერატურა (დახურულ ტიგელში)', unit: '°C', limit: 55, direction: 'min', exclusive: true, pattern: /^(?=.*\bflash\s+point\b)(?=.*\b(?:pmcc|closed|pensky|d\s*93|2719)\b)/i },
+  { id: 'water', label: 'წყლის შემცველობა', unit: 'mg/kg', limit: 200, direction: 'max', pattern: /\bwater\s+content(?:\b|A\b)/i },
 ]
 
 export const unitsByType = {
