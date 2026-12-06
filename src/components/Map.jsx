@@ -23,6 +23,7 @@ const VESSEL_TYPE_OVERRIDES = [
 ]
 const VESSEL_FLAG_OVERRIDES = [
   { imo: '9355135', countryCode: 'pa' },
+  { imo: '9448671', countryCode: 'cy' },
 ]
 const MID_COUNTRY_CODES = Object.fromEntries(
   Object.entries({
