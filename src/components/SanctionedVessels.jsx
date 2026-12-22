@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import styled from 'styled-components'
 import sanctioned from '../../sanctioned'
 import sanctionIcon from '../assets/sanction.svg'
-import { Container, H2, Table, Th, Td, Tr } from './Measurment'
+import { Container, H2 } from './Measurment'
 
 const PAGE_SIZE = 10
 
@@ -207,19 +207,27 @@ const SanctionedVessels = () => {
     ])]
   return (
     <Container>
-      <PageIntro>
-        <Header>
-          <LogoFrame>
-            <SanctionLogo src={sanctionIcon} alt='' />
-          </LogoFrame>
-          <HeaderText>
-            <PageTitle>სანქციები</PageTitle>
-            <PageDescription>სანქცირებული გემების და საქონლის ძებნა</PageDescription>
-          </HeaderText>
-        </Header>
-      </PageIntro>
+      {activeTab === 'vessels' ? (
+        <VesselIntro>
+          <VesselEyebrow>სანქციების რეესტრი</VesselEyebrow>
+          <VesselPageTitle>სანქცირებული გემები</VesselPageTitle>
+          <VesselPageDescription>მოძებნეთ გემი დასახელებით ან IMO ნომრით.</VesselPageDescription>
+        </VesselIntro>
+      ) : (
+        <PageIntro>
+          <Header>
+            <LogoFrame>
+              <SanctionLogo src={sanctionIcon} alt='' />
+            </LogoFrame>
+            <HeaderText>
+              <PageTitle>სანქციები</PageTitle>
+              <PageDescription>სანქცირებული გემების და საქონლის ძებნა</PageDescription>
+            </HeaderText>
+          </Header>
+        </PageIntro>
+      )}
 
-      <Tabs role='tablist' aria-label='სანქციების კატეგორიები'>
+      <Tabs role='tablist' aria-label='სანქციების კატეგორიები' $vessels={activeTab === 'vessels'}>
         <TabButton
           id='sanctions-vessels-tab'
           type='button'
@@ -228,6 +236,7 @@ const SanctionedVessels = () => {
           aria-controls='sanctions-vessels-panel'
           tabIndex={activeTab === 'vessels' ? 0 : -1}
           $active={activeTab === 'vessels'}
+          $vessels={activeTab === 'vessels'}
           onClick={() => setActiveTab('vessels')}
           onKeyDown={handleTabKeyDown}
         >
@@ -241,6 +250,7 @@ const SanctionedVessels = () => {
           aria-controls='sanctions-goods-panel'
           tabIndex={activeTab === 'goods' ? 0 : -1}
           $active={activeTab === 'goods'}
+          $vessels={activeTab === 'vessels'}
           onClick={() => setActiveTab('goods')}
           onKeyDown={handleTabKeyDown}
         >
@@ -254,6 +264,7 @@ const SanctionedVessels = () => {
           aria-controls='sanctions-sources-panel'
           tabIndex={activeTab === 'sources' ? 0 : -1}
           $active={activeTab === 'sources'}
+          $vessels={activeTab === 'vessels'}
           onClick={() => setActiveTab('sources')}
           onKeyDown={handleTabKeyDown}
         >
@@ -268,61 +279,61 @@ const SanctionedVessels = () => {
           aria-labelledby='sanctions-vessels-tab'
           tabIndex={0}
         >
-          <SearchPanel>
-            <SearchField>
-              <Label>გემის სახელი</Label>
-              <Input
-                type='search'
-                value={nameQuery}
-                onChange={(event) => setNameQuery(event.target.value)}
-                placeholder='მაგ: Angara'
-              />
-            </SearchField>
-
-            <SearchField>
-              <Label>IMO</Label>
-              <Input
-                type='search'
-                value={imoQuery}
-                onChange={(event) => setImoQuery(event.target.value)}
-                placeholder='მაგ: 9179842'
-              />
-            </SearchField>
-          </SearchPanel>
-
-          <ResultMeta>
-            <span aria-live='polite'>{filteredShips.length} ჩანაწერი</span>
-            <ClearButton type='button' onClick={clearVesselSearch}>
-              გასუფთავება
-            </ClearButton>
-          </ResultMeta>
-
-          <TableWrapper>
-            <ResultsTable>
-              <thead>
-                <Tr>
-                  <Th>გემის სახელი</Th>
-                  <Th>IMO</Th>
-                  <Th>განაცხადის თარიღი</Th>
-                </Tr>
-              </thead>
-              <tbody>
-                {filteredShips.length > 0 ? (
-                  filteredShips.map((ship, index) => (
-                    <Tr key={`${ship.imo}-${index}`}>
-                      <Td>{ship.name}</Td>
-                      <Td>{ship.imo}</Td>
-                      <Td>{ship.date}</Td>
-                    </Tr>
-                  ))
-                ) : (
-                  <Tr>
-                    <Td colSpan={3}>ძებნის შედეგები არ მოიძებნა</Td>
-                  </Tr>
-                )}
-              </tbody>
-            </ResultsTable>
-          </TableWrapper>
+          <VesselCard>
+            <VesselCardHeader>
+              <VesselCardHeading>
+                <VesselIcon aria-hidden='true'>
+                  <svg viewBox='0 0 24 24' fill='none'>
+                    <path d='M3 15 12 11l9 4-2 4H5zM7 13V6h10v7M10 6V3h4v3M3 21c1.5 0 1.5-1 3-1s1.5 1 3 1 1.5-1 3-1 1.5 1 3 1 1.5-1 3-1 1.5 1 3 1' />
+                  </svg>
+                </VesselIcon>
+                <div>
+                  <VesselCardTitle>გემების რეესტრი</VesselCardTitle>
+                  <VesselCardSubtitle>სანქცირებული გემების სია</VesselCardSubtitle>
+                </div>
+              </VesselCardHeading>
+              <VesselCount>{sanctioned.length} ჩანაწერი</VesselCount>
+            </VesselCardHeader>
+            <SearchPanel>
+              <SearchField>
+                <Label>გემის სახელი</Label>
+                <Input type='search' value={nameQuery} onChange={(event) => setNameQuery(event.target.value)} placeholder='მაგ: Angara' />
+              </SearchField>
+              <SearchField>
+                <Label>IMO ნომერი</Label>
+                <Input type='search' value={imoQuery} onChange={(event) => setImoQuery(event.target.value)} placeholder='მაგ: 9179842' />
+              </SearchField>
+              <VesselClearButton type='button' onClick={clearVesselSearch}>გასუფთავება</VesselClearButton>
+            </SearchPanel>
+            <ResultMeta aria-live='polite'>
+              <strong>{filteredShips.length} ჩანაწერი</strong>
+              <span>სულ {sanctioned.length} ჩანაწერიდან</span>
+            </ResultMeta>
+            <TableWrapper>
+              <ResultsTable>
+                <thead>
+                  <tr>
+                    <th scope='col'>გემის სახელი</th>
+                    <th scope='col'>IMO ნომერი</th>
+                    <th scope='col'>განაცხადის თარიღი</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredShips.length > 0 ? (
+                    filteredShips.map((ship) => (
+                      <tr key={ship.imo}>
+                        <td>{ship.name}</td>
+                        <td>{ship.imo}</td>
+                        <td>{ship.date}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr><td colSpan={3}>ძებნის შედეგები არ მოიძებნა</td></tr>
+                  )}
+                </tbody>
+              </ResultsTable>
+            </TableWrapper>
+          </VesselCard>
         </TabPanel>
       ) : activeTab === 'goods' ? (
         <TabPanel
@@ -556,6 +567,32 @@ const SanctionedVessels = () => {
   )
 }
 
+const VesselIntro = styled.header`
+  width: 100%;
+  padding: 1.4rem 0 0;
+`
+
+const VesselEyebrow = styled.div`
+  color: #0c8768;
+  font-size: 1.2rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+`
+
+const VesselPageTitle = styled.h1`
+  margin: 1.2rem 0 0.9rem;
+  color: #17283b;
+  font-size: clamp(2.5rem, 3vw, 3.4rem);
+  line-height: 1.3;
+`
+
+const VesselPageDescription = styled.p`
+  margin: 0;
+  color: #647487;
+  font-size: 1.4rem;
+  line-height: 1.65;
+`
+
 const PageIntro = styled.header`
   width: 100%;
   padding: 0.4rem 0 1.8rem;
@@ -737,6 +774,16 @@ const Tabs = styled.div`
   border-radius: 0.9rem;
   background: #fff;
   -webkit-overflow-scrolling: touch;
+
+  ${({ $vessels }) => $vessels && `
+    gap: 2.8rem;
+    margin: 3.1rem 0 2.5rem;
+    padding: 0;
+    border: 0;
+    border-bottom: 1px solid #dfe6e9;
+    border-radius: 0;
+    background: transparent;
+  `}
 `
 
 const TabButton = styled.button`
@@ -755,8 +802,31 @@ const TabButton = styled.button`
 
   &:focus-visible {
     outline: 3px solid rgba(26, 172, 131, 0.3);
-    outline-offset: 2px;
+    outline-offset: -3px;
   }
+
+  ${({ $vessels, $active }) => $vessels && `
+    position: relative;
+    flex: 0 0 auto;
+    min-height: 4.4rem;
+    padding: 0 0.1rem 1.5rem;
+    border-radius: 0;
+    background: transparent;
+    color: ${$active ? '#087b5c' : '#667789'};
+
+    ${$active ? `
+      &::after {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        height: 3px;
+        border-radius: 3px;
+        background: #129b76;
+        content: '';
+      }
+    ` : ''}
+  `}
 `
 
 const TabPanel = styled.section`
@@ -764,23 +834,89 @@ const TabPanel = styled.section`
   min-width: 0;
 `
 
+const VesselCard = styled.div`
+  overflow: hidden;
+  border: 1px solid #e2e8eb;
+  border-radius: 1.4rem;
+  background: #fff;
+  box-shadow: 0 8px 26px rgba(30, 53, 62, 0.035);
+`
+
+const VesselCardHeader = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2rem;
+  padding: 2.5rem 2.6rem 2.1rem;
+
+  @media (max-width: 600px) {
+    align-items: flex-start;
+    padding: 2.1rem 1.8rem;
+  }
+`
+
+const VesselCardHeading = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+  min-width: 0;
+`
+
+const VesselIcon = styled.div`
+  display: grid;
+  width: 4.3rem;
+  height: 4.3rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 1.1rem;
+  background: #e8f6f0;
+  color: #138c6c;
+
+  svg {
+    width: 2.2rem;
+    height: 2.2rem;
+    stroke: currentColor;
+    stroke-width: 1.7;
+  }
+`
+
+const VesselCardTitle = styled.h2`
+  margin: 0;
+  color: #1d2c3d;
+  font-size: 1.6rem;
+  line-height: 1.3;
+`
+
+const VesselCardSubtitle = styled.p`
+  margin: 0.5rem 0 0;
+  color: #718192;
+  font-size: 1.2rem;
+`
+
+const VesselCount = styled.span`
+  flex: 0 0 auto;
+  padding: 0.8rem 1.2rem;
+  border: 1px solid #d7eee4;
+  border-radius: 2rem;
+  background: #f1faf6;
+  color: #087a5a;
+  font-size: 1.2rem;
+  font-weight: 700;
+`
+
 const SearchPanel = styled.div`
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
   width: 100%;
   min-width: 0;
-  gap: 1.5rem;
-  margin-top: 1.2rem;
-  padding: 1.5rem;
-  background: #fff;
-  border: 1px solid #e2e7ec;
-  border-radius: 1.1rem;
-  box-shadow: 0 2px 5px rgba(24, 39, 58, 0.025);
+  gap: 1.4rem;
+  padding: 0 2.6rem 2.4rem;
 
   @media (max-width: 640px) {
     grid-template-columns: minmax(0, 1fr);
     gap: 1.2rem;
-    padding: 1.2rem;
+    padding: 0 1.8rem 2rem;
   }
 `
 
@@ -788,24 +924,24 @@ const SearchField = styled.label`
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.8rem;
   font-size: 1.8rem;
   font-weight: 600;
 `
 
 const Label = styled.span`
-  color: #657286;
-  font-size: 1.4rem;
+  color: #46576a;
+  font-size: 1.2rem;
   font-weight: 700;
 `
 
 const Input = styled.input`
   width: 100%;
   min-width: 0;
-  min-height: 4.2rem;
-  border: 1px solid #dfe5ea;
-  border-radius: 0.75rem;
-  padding: 0.9rem 1.2rem;
+  min-height: 4.6rem;
+  border: 1px solid #dce4e8;
+  border-radius: 0.8rem;
+  padding: 0.9rem 1.3rem;
   font: inherit;
   font-size: 1.5rem;
   background: white;
@@ -824,15 +960,43 @@ const Input = styled.input`
 `
 
 const ResultMeta = styled.div`
-  margin-top: 1.6rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1.5rem;
-  padding: 1rem 0;
-  color: #13845f;
-  font-size: 2rem;
+  padding: 1.3rem 2.6rem;
+  border-top: 1px solid #e9eef0;
+  border-bottom: 1px solid #e9eef0;
+  background: #f8fafb;
+  color: #627488;
+  font-size: 1.2rem;
+
+  strong, span { font-size: inherit; }
+  strong { color: #223b4a; }
+
+  @media (max-width: 600px) {
+    padding: 1.3rem 1.8rem;
+  }
+`
+
+const VesselClearButton = styled.button`
+  min-height: 4.6rem;
+  padding: 0 1.5rem;
+  border: 1px solid #dce4e8;
+  border-radius: 0.8rem;
+  background: #fff;
+  color: #52677a;
+  font: inherit;
+  font-size: 1.2rem;
   font-weight: 700;
+  cursor: pointer;
+
+  &:hover { background: #f5f8f8; }
+  &:focus-visible { outline: 3px solid #82cdb9; outline-offset: 2px; }
+
+  @media (max-width: 640px) {
+    justify-self: start;
+  }
 `
 
 const ClearButton = styled.button`
@@ -862,11 +1026,6 @@ const TableWrapper = styled.div`
   width: 100%;
   max-height: 64rem;
   overflow: auto;
-  margin-top: 1rem;
-  border: 1px solid #e2e7ec;
-  border-radius: 1.1rem;
-  background: #fff;
-  box-shadow: 0 2px 5px rgba(24, 39, 58, 0.025);
 
   &::-webkit-scrollbar {
     width: 1rem;
@@ -887,33 +1046,50 @@ const TableWrapper = styled.div`
   }
 `
 
-const ResultsTable = styled(Table)`
-  margin-top: 0;
+const ResultsTable = styled.table`
   width: 100%;
   background: #fff;
   border-collapse: collapse;
+  text-align: left;
+  table-layout: fixed;
+
+  th:first-child { width: 46%; }
+  th:nth-child(2) { width: 24%; }
+  th:nth-child(3) { width: 30%; }
 
   thead th {
     position: sticky;
     top: 0;
     z-index: 2;
-    background: #f8fafb;
-    box-shadow: inset 0 -1px 0 #e7ebef;
-    padding: 1.2rem 1rem;
-    color: #728094;
-    font-size: 1.35rem;
+    background: #fff;
+    box-shadow: inset 0 -1px 0 #edf1f3;
+    padding: 1.5rem 2.6rem;
+    color: #718193;
+    font-size: 1.2rem;
+    font-weight: 700;
   }
 
   tbody td {
     background: #fff;
-    padding: 1.15rem 1rem;
-    color: #354258;
-    font-size: 1.5rem;
+    padding: 1.6rem 2.6rem;
+    border-bottom: 1px solid #edf1f3;
+    color: #586b7c;
+    font-size: 1.3rem;
+    overflow-wrap: anywhere;
     transition: background 0.2s ease;
   }
 
+  tbody td:first-child { color: #25384b; font-weight: 700; }
+  tbody td:nth-child(2) { color: #476174; font-variant-numeric: tabular-nums; }
+
   tbody tr:hover td {
-    background: #f8fbf9;
+    background: #f7fbf9;
+  }
+
+  @media (max-width: 600px) {
+    thead th, tbody td { padding: 1.3rem 0.7rem; font-size: 1.1rem; }
+    thead th:first-child, tbody td:first-child { padding-left: 1.2rem; }
+    thead th:last-child, tbody td:last-child { padding-right: 1.2rem; }
   }
 `
 

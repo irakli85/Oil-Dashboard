@@ -65,16 +65,6 @@ export default [
     "date": "25.6.2024"
   },
   {
-    "name": "Audax",
-    "imo": "9763837",
-    "date": "25.6.2024"
-  },
-  {
-    "name": "Pugnax",
-    "imo": "9763849",
-    "date": "25.6.2024"
-  },
-  {
     "name": "Hunter Star",
     "imo": "9830769",
     "date": "25.6.2024"
@@ -92,11 +82,6 @@ export default [
   {
     "name": "Kelly Grace (formerly Vela Rain)",
     "imo": "9331141",
-    "date": "25.6.2024"
-  },
-  {
-    "name": "Ozanno (formerly Ocean AMZ)",
-    "imo": "9394935",
     "date": "25.6.2024"
   },
   {
@@ -250,11 +235,6 @@ export default [
     "date": "17.12.2024"
   },
   {
-    "name": "Oasis (formerly Life)",
-    "imo": "9265756",
-    "date": "17.12.2024"
-  },
-  {
     "name": "Krishna 1",
     "imo": "9271585",
     "date": "17.12.2024"
@@ -352,11 +332,6 @@ export default [
   {
     "name": "Heidi A",
     "imo": "9321976",
-    "date": "17.12.2024"
-  },
-  {
-    "name": "Cortex (formerly Line)",
-    "imo": "9291250",
     "date": "17.12.2024"
   },
   {
@@ -885,11 +860,6 @@ export default [
     "date": "21.5.2025"
   },
   {
-    "name": "Soul",
-    "imo": "9263203",
-    "date": "21.5.2025"
-  },
-  {
     "name": "Fast Kathy",
     "imo": "9408205",
     "date": "21.5.2025"
@@ -1070,7 +1040,7 @@ export default [
     "date": "21.5.2025"
   },
   {
-    "name": "Quartanus (formerly Morpheus",
+    "name": "Quartanus (formerly Morpheus)",
     "imo": "9247443",
     "date": "21.5.2025"
   },
@@ -1277,21 +1247,6 @@ export default [
   {
     "name": "Ina",
     "imo": "9308443",
-    "date": "21.5.2025"
-  },
-  {
-    "name": "Pier",
-    "imo": "9273442",
-    "date": "21.5.2025"
-  },
-  {
-    "name": "Next",
-    "imo": "9286023",
-    "date": "21.5.2025"
-  },
-  {
-    "name": "Vault",
-    "imo": "9310707",
     "date": "21.5.2025"
   },
   {
@@ -1555,11 +1510,6 @@ export default [
     "date": "21.5.2025"
   },
   {
-    "name": "Zangazur",
-    "imo": "9420617",
-    "date": "21.5.2025"
-  },
-  {
     "name": "Partizansk",
     "imo": "8700096",
     "date": "21.5.2025"
@@ -1622,11 +1572,6 @@ export default [
   {
     "name": "Odin",
     "imo": "9151890",
-    "date": "21.5.2025"
-  },
-  {
-    "name": "Page",
-    "imo": "9275763",
     "date": "21.5.2025"
   },
   {
@@ -2080,11 +2025,6 @@ export default [
     "date": "20.7.2025"
   },
   {
-    "name": "Viper",
-    "imo": "9299874",
-    "date": "20.7.2025"
-  },
-  {
     "name": "Wu Tai",
     "imo": "9419151",
     "date": "20.7.2025"
@@ -2165,11 +2105,6 @@ export default [
     "date": "20.7.2025"
   },
   {
-    "name": "Karabakh",
-    "imo": "9810513",
-    "date": "20.7.2025"
-  },
-  {
     "name": "Aulis",
     "imo": "9233765",
     "date": "20.7.2025"
@@ -2202,11 +2137,6 @@ export default [
   {
     "name": "Mars 6",
     "imo": "9384992",
-    "date": "20.7.2025"
-  },
-  {
-    "name": "Shusha",
-    "imo": "9779941",
     "date": "20.7.2025"
   },
   {
@@ -2455,11 +2385,6 @@ export default [
     "date": "24.10.2025"
   },
   {
-    "name": "TEMPEST DREAM",
-    "imo": "9308132",
-    "date": "24.10.2025"
-  },
-  {
     "name": "TORX",
     "imo": "9311610",
     "date": "24.10.2025"
@@ -2530,11 +2455,6 @@ export default [
     "date": "24.10.2025"
   },
   {
-    "name": "IRON WAVE",
-    "imo": "9248796",
-    "date": "24.10.2025"
-  },
-  {
     "name": "KATY",
     "imo": "9323326",
     "date": "24.10.2025"
@@ -2570,16 +2490,6 @@ export default [
     "date": "24.10.2025"
   },
   {
-    "name": "RHEIN",
-    "imo": "9306562",
-    "date": "24.10.2025"
-  },
-  {
-    "name": "SAMOS",
-    "imo": "9408190",
-    "date": "24.10.2025"
-  },
-  {
     "name": "SEAL",
     "imo": "9252400",
     "date": "24.10.2025"
@@ -2592,11 +2502,6 @@ export default [
   {
     "name": "SOFIA",
     "imo": "9211999",
-    "date": "24.10.2025"
-  },
-  {
-    "name": "SOUTH STAR",
-    "imo": "9263186",
     "date": "24.10.2025"
   },
   {
@@ -2623,11 +2528,6 @@ export default [
     "name": "XING CHEN",
     "imo": "9550682",
     "date": "24.10.2025"
-  },
-  {
-    "name": "ZAGATALA",
-    "imo": "9498171",
-    "date": ""
   },
   {
     "name": "ANABAR",
@@ -2707,6 +2607,11 @@ export default [
   {
     "name": "RN SAKHALIN",
     "imo": "9650016",
+    "date": "24.10.2025"
+  },
+  {
+    "name": "SAMOS",
+    "imo": "9408190",
     "date": "24.10.2025"
   },
   {
@@ -3305,11 +3210,6 @@ export default [
     "date": "24.7.2026"
   },
   {
-    "name": "ORENBURG",
-    "imo": "9687992",
-    "date": "24.7.2026"
-  },
-  {
     "name": "PIONEER",
     "imo": "9255282",
     "date": "24.7.2026"
@@ -3332,11 +3232,6 @@ export default [
   {
     "name": "KUMANA",
     "imo": "9809538",
-    "date": "24.7.2026"
-  },
-  {
-    "name": "BILAL BEY",
-    "imo": "8984848",
     "date": "24.7.2026"
   },
   {
@@ -3408,5 +3303,375 @@ export default [
     "name": "TAVIAN",
     "imo": "9147447",
     "date": "24.7.2026"
+  },
+  {
+    "name": "MISHELL",
+    "imo": "9332315",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "LARUS",
+    "imo": "1065289",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "EBRU",
+    "imo": "9280184",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "TAURUS",
+    "imo": "9038969",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "ILYA REPIN",
+    "imo": "9640504",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "LIBERTY",
+    "imo": "9645982",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "BLUE STAR II",
+    "imo": "9269245",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "PENELOPE",
+    "imo": "9540364",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "AKVILON",
+    "imo": "9249087",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "SANAR",
+    "imo": "9185530",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "KAPITAN PSHENITSIN",
+    "imo": "8727941",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "MARINE PEARL",
+    "imo": "9229350",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "JINCHEN",
+    "imo": "9279757",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "S II",
+    "imo": "7427659",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "ARAM KHACHATURIAN",
+    "imo": "9163752",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "BORIS VILKITSKIY",
+    "imo": "9000247",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "AZIMUTH",
+    "imo": "9884162",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "MERCURY",
+    "imo": "9262170",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "ASGARD",
+    "imo": "9322267",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "MIDVOLGA-1",
+    "imo": "9648221",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "NAVIGER-3",
+    "imo": "8934269",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "SANAR-1",
+    "imo": "9332389",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "AS-TANKER 3",
+    "imo": "9109823",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "CLOE",
+    "imo": "9593921",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "PAVEL YUDIN",
+    "imo": "9612911",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "ASSIA",
+    "imo": "9624304",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "TETI",
+    "imo": "9540352",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "VOLGOTRANS-2701",
+    "imo": "9823039",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "SUZDAL",
+    "imo": "9288992",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "CALLIOPE",
+    "imo": "9540302",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "GHEBA",
+    "imo": "9560936",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "SANAR-4",
+    "imo": "9476771",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "GRUMANT",
+    "imo": "9385879",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "STILGAR",
+    "imo": "9291250",
+    "date": "17.12.2024"
+  },
+  {
+    "name": "AURORA",
+    "imo": "9258351",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "YULIY MAKARENKOV",
+    "imo": "9612923",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "LIGERA",
+    "imo": "9237072",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "SARA SKY",
+    "imo": "9402328",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "IGOR ORLOV",
+    "imo": "8892007",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "KORE",
+    "imo": "9637583",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "VOLGONEFT-209",
+    "imo": "8925438",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "ASLAN KHADARCEV",
+    "imo": "9297199",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "SINAR-12",
+    "imo": "9340879",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "VALENTIN SEROV",
+    "imo": "9610262",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "NIKOLAI DUBOVSKOY",
+    "imo": "9626699",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "MIDVOLGA-2",
+    "imo": "9735139",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "DORIDE",
+    "imo": "9421958",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "JAPETUS",
+    "imo": "9517094",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "TETHYS",
+    "imo": "9517109",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "SANAR-5",
+    "imo": "9476783",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "ALTIS",
+    "imo": "9265756",
+    "date": "17.12.2024"
+  },
+  {
+    "name": "WALER",
+    "imo": "9393668",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "AKSEL",
+    "imo": "9410894",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "NACHOS",
+    "imo": "9330604",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "CAUVERI",
+    "imo": "9282508",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "AEOLUS",
+    "imo": "9958298",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "MELICERTES",
+    "imo": "9958303",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "NELEUS",
+    "imo": "9958315",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "MOZART 1",
+    "imo": "9174086",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "SERGEY LVOV",
+    "imo": "9884150",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "TULIP",
+    "imo": "9191723",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "ARTEMIDA",
+    "imo": "9353149",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "ARGO",
+    "imo": "8914855",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "ENISEY",
+    "imo": "9585273",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "KARINA",
+    "imo": "9307645",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "MATELO",
+    "imo": "9302968",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "STAVROLIT",
+    "imo": "9346885",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "EVILON",
+    "imo": "9288083",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "TURMALIN",
+    "imo": "9470131",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "ANSHUN II",
+    "imo": "9253117",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "KITAKAZE",
+    "imo": "9221918",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "LAMD",
+    "imo": "9320843",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "MIRAME",
+    "imo": "9227948",
+    "date": "18.12.2026"
+  },
+  {
+    "name": "NJORD",
+    "imo": "9241102",
+    "date": "18.12.2026"
   }
 ];
