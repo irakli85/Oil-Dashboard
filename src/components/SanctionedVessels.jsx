@@ -27,6 +27,7 @@ const SANCTIONS_RESOURCES = [
   {
     title: 'პირების და კომპანიების სანქციების საძიებო სისტემები',
     links: [
+      { label: 'OpenSanctions', url: 'https://www.opensanctions.org/' },
       { label: 'ფიზიკური პირების და კომპანიების საძიებო — აშშ (OFAC)', url: 'https://sanctionssearch.ofac.treas.gov/' },
       { label: 'სანქციების საძიებო — დიდი ბრიტანეთი', url: 'https://search-uk-sanctions-list.service.gov.uk/' },
       { label: 'სანქციების საძიებო — ევროკავშირი', url: 'https://www.sanctionsmap.eu/' },
@@ -207,27 +208,19 @@ const SanctionedVessels = () => {
     ])]
   return (
     <Container>
-      {activeTab === 'vessels' ? (
-        <VesselIntro>
-          <VesselEyebrow>სანქციების რეესტრი</VesselEyebrow>
-          <VesselPageTitle>სანქცირებული გემები</VesselPageTitle>
-          <VesselPageDescription>მოძებნეთ გემი დასახელებით ან IMO ნომრით.</VesselPageDescription>
-        </VesselIntro>
-      ) : (
-        <PageIntro>
-          <Header>
-            <LogoFrame>
-              <SanctionLogo src={sanctionIcon} alt='' />
-            </LogoFrame>
-            <HeaderText>
-              <PageTitle>სანქციები</PageTitle>
-              <PageDescription>სანქცირებული გემების და საქონლის ძებნა</PageDescription>
-            </HeaderText>
-          </Header>
-        </PageIntro>
-      )}
+      <PageIntro>
+        <Header>
+          <LogoFrame>
+            <SanctionLogo src={sanctionIcon} alt='' />
+          </LogoFrame>
+          <HeaderText>
+            <PageTitle>სანქციები</PageTitle>
+            <PageDescription>სანქცირებული გემების და საქონლის ძებნა</PageDescription>
+          </HeaderText>
+        </Header>
+      </PageIntro>
 
-      <Tabs role='tablist' aria-label='სანქციების კატეგორიები' $vessels={activeTab === 'vessels'}>
+      <Tabs role='tablist' aria-label='სანქციების კატეგორიები'>
         <TabButton
           id='sanctions-vessels-tab'
           type='button'
@@ -236,7 +229,6 @@ const SanctionedVessels = () => {
           aria-controls='sanctions-vessels-panel'
           tabIndex={activeTab === 'vessels' ? 0 : -1}
           $active={activeTab === 'vessels'}
-          $vessels={activeTab === 'vessels'}
           onClick={() => setActiveTab('vessels')}
           onKeyDown={handleTabKeyDown}
         >
@@ -250,7 +242,6 @@ const SanctionedVessels = () => {
           aria-controls='sanctions-goods-panel'
           tabIndex={activeTab === 'goods' ? 0 : -1}
           $active={activeTab === 'goods'}
-          $vessels={activeTab === 'vessels'}
           onClick={() => setActiveTab('goods')}
           onKeyDown={handleTabKeyDown}
         >
@@ -264,7 +255,6 @@ const SanctionedVessels = () => {
           aria-controls='sanctions-sources-panel'
           tabIndex={activeTab === 'sources' ? 0 : -1}
           $active={activeTab === 'sources'}
-          $vessels={activeTab === 'vessels'}
           onClick={() => setActiveTab('sources')}
           onKeyDown={handleTabKeyDown}
         >
@@ -306,8 +296,7 @@ const SanctionedVessels = () => {
               <VesselClearButton type='button' onClick={clearVesselSearch}>გასუფთავება</VesselClearButton>
             </SearchPanel>
             <ResultMeta aria-live='polite'>
-              <strong>{filteredShips.length} ჩანაწერი</strong>
-              <span>სულ {sanctioned.length} ჩანაწერიდან</span>
+              <strong>მოიძებნა {filteredShips.length} ჩანაწერი</strong>
             </ResultMeta>
             <TableWrapper>
               <ResultsTable>
@@ -567,32 +556,6 @@ const SanctionedVessels = () => {
   )
 }
 
-const VesselIntro = styled.header`
-  width: 100%;
-  padding: 1.4rem 0 0;
-`
-
-const VesselEyebrow = styled.div`
-  color: #0c8768;
-  font-size: 1.2rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-`
-
-const VesselPageTitle = styled.h1`
-  margin: 1.2rem 0 0.9rem;
-  color: #17283b;
-  font-size: clamp(2.5rem, 3vw, 3.4rem);
-  line-height: 1.3;
-`
-
-const VesselPageDescription = styled.p`
-  margin: 0;
-  color: #647487;
-  font-size: 1.4rem;
-  line-height: 1.65;
-`
-
 const PageIntro = styled.header`
   width: 100%;
   padding: 0.4rem 0 1.8rem;
@@ -775,15 +738,6 @@ const Tabs = styled.div`
   background: #fff;
   -webkit-overflow-scrolling: touch;
 
-  ${({ $vessels }) => $vessels && `
-    gap: 2.8rem;
-    margin: 3.1rem 0 2.5rem;
-    padding: 0;
-    border: 0;
-    border-bottom: 1px solid #dfe6e9;
-    border-radius: 0;
-    background: transparent;
-  `}
 `
 
 const TabButton = styled.button`
@@ -802,31 +756,8 @@ const TabButton = styled.button`
 
   &:focus-visible {
     outline: 3px solid rgba(26, 172, 131, 0.3);
-    outline-offset: -3px;
+    outline-offset: 2px;
   }
-
-  ${({ $vessels, $active }) => $vessels && `
-    position: relative;
-    flex: 0 0 auto;
-    min-height: 4.4rem;
-    padding: 0 0.1rem 1.5rem;
-    border-radius: 0;
-    background: transparent;
-    color: ${$active ? '#087b5c' : '#667789'};
-
-    ${$active ? `
-      &::after {
-        position: absolute;
-        right: 0;
-        bottom: 0;
-        left: 0;
-        height: 3px;
-        border-radius: 3px;
-        background: #129b76;
-        content: '';
-      }
-    ` : ''}
-  `}
 `
 
 const TabPanel = styled.section`
@@ -971,8 +902,7 @@ const ResultMeta = styled.div`
   color: #627488;
   font-size: 1.2rem;
 
-  strong, span { font-size: inherit; }
-  strong { color: #223b4a; }
+  strong { color: #223b4a; font-size: inherit; }
 
   @media (max-width: 600px) {
     padding: 1.3rem 1.8rem;
