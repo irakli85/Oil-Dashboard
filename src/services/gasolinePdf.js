@@ -114,7 +114,7 @@ export async function readGasolinePdf(file, onProgress, standards) {
           const worker = await getOcrWorker()
           const fallback = await worker.recognize(canvas, {}, { tsv: true })
           ocrPages.push(tsvItems(fallback.data.tsv))
-        }
+        } else ocrPages.push([])
         if (image !== canvas) { image.width = 0; image.height = 0 }
         canvas.width = 0
         canvas.height = 0

@@ -25,6 +25,47 @@ test('extracts nearby OCR values while leaving ambiguous units unset', () => {
   assert.deepEqual(extractOcrRows([[item('Lead', 10), item('<2.5', 100), item('*', 130), item('mg/l', 160)]]), { lead: { value: '<2.5', marked: true, unit: 'mg/l' } })
 })
 
+test('does not interpret an OCR method number as a measurement', () => {
+  const item = (text, x) => ({ text, x, width: 30, height: 14, line: '1' })
+  const page = [
+    item('Sulphur', 10), item('EN', 100), item('ISO', 135), item('20845', 170),
+    item('mg/kg', 210), item('10', 300), item('6.6', 400),
+  ]
+  assert.deepEqual(extractOcrRows([page]), {})
+})
+
+test('reads rightmost results after specification columns and rejects missing or ambiguous cells', async () => {
+  const item = (text, x, y, score = 0.99) => ({ text, score, poly: [[x, y], [x + 30, y], [x + 30, y + 20], [x, y + 20]] })
+  const page = [
+    item('NAME', 10, 0), item('METHOD', 150, 0), item('UNT', 250, 0),
+    item('SPECS', 350, 0), item('RESULT', 500, 0), item('Max', 420, 20),
+    item('Lead', 10, 40), item('EN237', 150, 36), item('mg/l', 250, 36), item('5', 420, 35), item('<2.5', 520, 35),
+    item('Sulphur', 10, 70), item('ENISO20846', 150, 66), item('mg/kg', 250, 66), item('10', 420, 65), item('6.6', 520, 65),
+    item('Benzene', 10, 100), item('vol%', 250, 96), item('1', 420, 95),
+    item('Olefins', 10, 130), item('voi %', 250, 126), item('18', 420, 125), item('12.0', 520, 125),
+    item('Oxygen content', 10, 160), item('mass %', 250, 156), item('2.7', 420, 155), item('1.59', 520, 155),
+    item('iso_Butyl alcohol', 10, 190), item('vol %', 250, 186), item('10', 420, 185), item('<0.03', 520, 185),
+    item('Ethanol', 10, 220), item('vol %', 250, 216), item('5', 420, 215), item('0.1', 520, 215), item('0.2', 560, 215),
+    item('Methanol', 10, 250), item('vol %', 250, 246), item('3', 420, 245), item('0.04', 520, 245), item('?', 560, 245, 0.4),
+  ]
+  const expected = {
+    lead: { value: '<2.5', unit: 'mg/l' },
+    sulfur: { value: '6.6', unit: 'mg/kg' },
+    olefins: { value: '12.0', unit: '% v/v' },
+    oxygen: { value: '1.59', unit: '% m/m' },
+    isobutyl: { value: '<0.03', unit: '% v/v' },
+  }
+  assert.deepEqual(extractPaddleRows([page]), expected)
+  const fallback = [
+    { text: 'Sulphur', x: 10, width: 30, height: 14, line: '1' },
+    { text: '20845', x: 100, width: 30, height: 14, line: '1' },
+    { text: 'mg/kg', x: 140, width: 30, height: 14, line: '1' },
+  ]
+  assert.deepEqual(await completeQualityExtraction([], gasolineStandards, async () => ({
+    paddlePages: [[], page], ocrPages: [[], fallback],
+  })), expected)
+})
+
 test('extracts diesel results from offset certificate rows and does not confuse density temperatures', () => {
   const item = (text, x, y) => ({ text, x, y })
   const page = [

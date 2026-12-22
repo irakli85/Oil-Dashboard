@@ -16,7 +16,9 @@ function rowsFromItems(items, tolerance) {
 function normalizeUnit(text) {
   const unit = text.toLowerCase().replace(/℃/g, '°c').replace(/°{2,}/g, '°').replace(/\s/g, '').replace(/[()]/g, '').replace(/μ/g, 'µ').replace(/viv/g, 'v/v').replace(/^o\/o/, '%').replace(/[.,]$/, '')
   if (unit === '%v/v' || unit === '%vol' || unit === '%vo1' || unit === '%volume') return '% v/v'
+  if (unit === 'vol%' || unit === 'voi%') return '% v/v'
   if (unit === '%m/m' || unit === '%wt' || unit === '%mass') return '% m/m'
+  if (unit === 'mass%') return '% m/m'
   if (unit === 'mg/l') return 'mg/l'
   if (unit === 'g/l' || unit === 'g1l' || unit === 'g1') return 'g/l'
   if (unit === 'µg/l' || unit === 'ug/l') return 'µg/l'
@@ -37,7 +39,7 @@ function normalizeUnit(text) {
 }
 
 function matchesStandardLabel(standard, label) {
-  const normalizedLabel = label.replace(/([a-z])A(?=\s|$)/g, '$1').replace(/\$/g, 's')
+  const normalizedLabel = label.replace(/([a-z])A(?=\s|$)/g, '$1').replace(/\$/g, 's').replace(/_/g, '-')
   return standard.pattern.test(normalizedLabel)
 }
 
@@ -57,12 +59,71 @@ const paddleMethodMappings = [
   { pattern: /\b(?:ASTM\s*D613|ISO\s*5165)\b/i, id: 'cetane', unit: 'რიცხვი' },
 ]
 
+function extractRightmostResultTable(items, rows, rowTolerance, standards, candidates) {
+  const headers = rows.filter((row) =>
+    row.some((item) => item.score >= 0.6 && /^results?$/i.test(item.text)) &&
+    row.some((item) => item.score >= 0.6 && /^methods?$/i.test(item.text)) &&
+    row.some((item) => item.score >= 0.6 && /^(?:units?|unt)$/i.test(item.text)) &&
+    row.some((item) => item.score >= 0.6 && /^(?:specs?|specifications?)$/i.test(item.text)))
+  if (headers.length !== 1) return false
+  const header = headers[0]
+  const methodX = header.find((item) => /^methods?$/i.test(item.text)).x
+  const unitX = header.find((item) => /^(?:units?|unt)$/i.test(item.text)).x
+  const specsX = header.find((item) => /^(?:specs?|specifications?)$/i.test(item.text)).x
+  const resultX = header.find((item) => /^results?$/i.test(item.text)).x
+  if (!(methodX < unitX && unitX < specsX && specsX < resultX)) return false
+  const headerY = Math.max(...header.map((item) => item.y))
+  const labels = rowsFromItems(items.filter((item) =>
+    item.score >= 0.6 && item.x < methodX - 5 && item.y > headerY && /[a-z]/i.test(item.text)), rowTolerance)
+    .map((row) => ({
+      y: row.reduce((sum, item) => sum + item.y, 0) / row.length,
+      text: row.map((item) => item.text).join(' '),
+    }))
+  const units = items.filter((item) =>
+    item.score >= 0.6 && item.x >= unitX - 5 && item.x < specsX - 5 &&
+    item.y > headerY && normalizeUnit(item.text))
+  const resultCells = items.filter((item) => item.x >= resultX - 5 && item.y > headerY)
+  const results = resultCells.filter((item) => item.score >= 0.6 && parseResult(item.text))
+
+  const medianOffset = (column) => {
+    const offsets = results.flatMap((result) => {
+      const nearest = column.filter((item) => Math.abs(item.y - result.y) <= rowTolerance * 1.5)
+        .sort((a, b) => Math.abs(a.y - result.y) - Math.abs(b.y - result.y))[0]
+      return nearest ? [nearest.y - result.y] : []
+    }).sort((a, b) => a - b)
+    return offsets.length >= 3 ? offsets[Math.floor(offsets.length / 2)] : null
+  }
+  const labelOffset = medianOffset(labels)
+  const unitOffset = medianOffset(units)
+  if (labelOffset === null || unitOffset === null) return true
+  const aligned = (column, result, offset) => column.filter((item) =>
+    Math.abs(item.y - result.y - offset) <= rowTolerance * 0.65)
+  for (const resultItem of results) {
+    if (aligned(resultCells, resultItem, 0).length !== 1) continue
+    const matchingLabels = aligned(labels, resultItem, labelOffset)
+    const matchingUnits = aligned(units, resultItem, unitOffset)
+    if (matchingLabels.length !== 1 || matchingUnits.length !== 1) continue
+    const label = matchingLabels[0]
+    const unitItem = matchingUnits[0]
+    if (results.filter((item) => Math.abs(label.y - item.y - labelOffset) <= rowTolerance * 0.65).length !== 1 ||
+        results.filter((item) => Math.abs(unitItem.y - item.y - unitOffset) <= rowTolerance * 0.65).length !== 1) continue
+    const unit = normalizeUnit(unitItem.text)
+    for (const standard of standards) {
+      if (matchesStandardLabel(standard, label.text) && unitsByType[standard.unit].includes(unit)) {
+        candidates[standard.id].push({ ...parseResult(resultItem.text), unit })
+      }
+    }
+  }
+  return true
+}
+
 function extractPaddleRowsWithMetadata(pages, standards = gasolineStandards) {
   const candidates = Object.fromEntries(standards.map(({ id }) => [id, []]))
   const methodCandidates = Object.fromEntries(standards.map(({ id }) => [id, []]))
   const methodLayoutIds = new Set()
+  const rightmostResultPages = new Set()
   let hasReversedResultTable = false
-  for (const page of pages) {
+  for (const [pageIndex, page] of pages.entries()) {
     const items = page.filter((item) => item.poly?.length === 4).map((item) => {
       const xs = item.poly.map((point) => point[0])
       const ys = item.poly.map((point) => point[1])
@@ -71,6 +132,11 @@ function extractPaddleRowsWithMetadata(pages, standards = gasolineStandards) {
     if (!items.length) continue
     const heights = items.map((item) => item.height).sort((a, b) => a - b)
     const rows = rowsFromItems(items, Math.max(3, heights[Math.floor(heights.length / 2)] * 0.6))
+    const rowTolerance = Math.max(3, heights[Math.floor(heights.length / 2)] * 0.6)
+    if (extractRightmostResultTable(items, rows, rowTolerance, standards, candidates)) {
+      rightmostResultPages.add(pageIndex)
+      continue
+    }
     const headers = rows.filter((row) => {
       const hasCombinedHeader = row.some((item) => item.score >= 0.6 && /^results?\s+units?$/i.test(item.text))
       return (hasCombinedHeader || row.some((item) => item.score >= 0.6 && /^results?$/i.test(item.text))) &&
@@ -82,7 +148,6 @@ function extractPaddleRowsWithMetadata(pages, standards = gasolineStandards) {
     const resultX = (header.find((item) => /^results?$/i.test(item.text)) ?? combinedResultUnitHeader).x
     const unitHeader = header.find((item) => /^units?$/i.test(item.text))
     let unitX = unitHeader?.x
-    const rowTolerance = Math.max(3, heights[Math.floor(heights.length / 2)] * 0.6)
     const initialHeaderY = Math.min(...header.map((item) => item.y))
     const nearbyHeader = (pattern) => header.find((item) => pattern.test(item.text)) ??
       items.filter((item) =>
@@ -307,7 +372,7 @@ function extractPaddleRowsWithMetadata(pages, standards = gasolineStandards) {
       : values
     return uniqueValues.length === 1 ? [[id, uniqueValues[0]]] : []
   }))
-  return { results, hasReversedResultTable }
+  return { results, hasReversedResultTable, rightmostResultPages }
 }
 
 export function extractPaddleRows(pages, standards = gasolineStandards) {
@@ -394,6 +459,7 @@ export function extractOcrRows(pages, standards = gasolineStandards) {
         if (!result) continue
         if (line[i].x - previous.x - previous.width > Math.max(previous.height, line[i].height) * 7) continue
         const label = line.slice(0, resultIndex).map((item) => item.text).join(' ')
+        if (/\b(?:EN|ISO|ENISO|ASTM|IP)\s*(?:D\s*)?$/i.test(label)) continue
         for (const standard of standards) {
           if (matchesStandardLabel(standard, label)) candidates[standard.id].push({ ...result, unit })
         }
@@ -415,8 +481,12 @@ export async function completeQualityExtraction(textPages, standards, readOcr) {
     const ocr = await readOcr()
     ocrPages = ocr.ocrPages
     paddlePages = ocr.paddlePages
-    const ocrResults = validEntries(extractOcrRows(ocrPages, standards))
     const paddleExtraction = extractPaddleRowsWithMetadata(paddlePages, standards)
+    // The proximity fallback cannot distinguish method numbers from results in this layout.
+    const ocrResults = validEntries(extractOcrRows(
+      ocrPages.filter((_, index) => !paddleExtraction.rightmostResultPages.has(index)),
+      standards,
+    ))
     const paddleResults = validEntries(paddleExtraction.results)
     const additional = Object.fromEntries([...Object.entries(ocrResults), ...Object.entries(paddleResults)]
       .filter(([id, entry]) => {
