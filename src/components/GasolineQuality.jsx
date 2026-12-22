@@ -78,6 +78,8 @@ const Page = styled.section`
   th, td { padding: 1rem .7rem; border-bottom: 1px solid #e7edf1; text-align: left; vertical-align: middle; }
   th { color: #64748b; font-size: 1.2rem; }
   td:first-child { width: 32%; }
+  .indicator-label { display: flex; align-items: center; gap: .8rem; }
+  .indicator-number { display: grid; width: 2.6rem; height: 2.6rem; flex: 0 0 auto; place-items: center; border-radius: .7rem; background: #e8f4ef; color: #278568; font-size: 1.2rem; font-weight: 700; }
   td input { width: 9rem; }
   td select { width: 11rem; }
   .result-pass input { border-color: #278568; background: #e8f4ef; color: #17684f; }
@@ -282,11 +284,19 @@ export default function GasolineQuality() {
       <div className='table-scroll'>
         <table>
           <thead><tr><th>ხარისხობრივი მაჩვენებელი</th><th>სტანდარტი</th><th>შედეგი</th><th>ერთეული</th><th>შესაბამისობა</th></tr></thead>
-          <tbody>{standards.map((standard) => {
+          <tbody>{standards.map((standard, index) => {
             const entry = measurements[standard.id]
             const result = results[standard.id]
             return <tr key={standard.id}>
-              <td>{standard.label}{standard.id === 'cetane' && entry.informational && <span className='print-only'>მხოლოდ საინფორმაციო შედეგია</span>}{standard.id === 'vapor' && <><button type='button' className='screen-only info-trigger' aria-label='ნაჯერი ორთქლის წნევის შესახებ ინფორმაცია' aria-expanded={vaporInfoOpen} aria-controls='vapor-info' onClick={() => setVaporInfoOpen((open) => !open)}><svg viewBox='0 0 24 24' fill='none' aria-hidden='true'><circle cx='12' cy='12' r='9' stroke='currentColor' strokeWidth='1.8'/><path d='M12 10.5v5M12 7.5h.01' stroke='currentColor' strokeWidth='2' strokeLinecap='round'/></svg></button><p id='vapor-info' className='screen-only hint vapor-info' hidden={!vaporInfoOpen}>{vaporExplanation}</p></>}</td>
+              <td>
+                <div className='indicator-label'>
+                  <span className='indicator-number'>{index + 1}</span>
+                  <span>{standard.label}</span>
+                  {standard.id === 'vapor' && <button type='button' className='screen-only info-trigger' aria-label='ნაჯერი ორთქლის წნევის შესახებ ინფორმაცია' aria-expanded={vaporInfoOpen} aria-controls='vapor-info' onClick={() => setVaporInfoOpen((open) => !open)}><svg viewBox='0 0 24 24' fill='none' aria-hidden='true'><circle cx='12' cy='12' r='9' stroke='currentColor' strokeWidth='1.8'/><path d='M12 10.5v5M12 7.5h.01' stroke='currentColor' strokeWidth='2' strokeLinecap='round'/></svg></button>}
+                </div>
+                {standard.id === 'cetane' && entry.informational && <span className='print-only'>მხოლოდ საინფორმაციო შედეგია</span>}
+                {standard.id === 'vapor' && <p id='vapor-info' className='screen-only hint vapor-info' hidden={!vaporInfoOpen}>{vaporExplanation}</p>}
+              </td>
               <td>{standard.direction === 'max' ? '≤' : standard.exclusive ? '>' : '≥'} {standard.limit} {standard.unit}</td>
               <td className={`result-${result.status}`}><span className='print-only'>{entry.value || '—'}{entry.marked ? '*' : ''}</span><input className='screen-only' aria-label={`${standard.label} შედეგი`} value={entry.value} onChange={(event) => changeMeasurement(standard.id, 'value', event.target.value)} placeholder='—' />{entry.marked && <span className='screen-only' aria-label='სერტიფიკატში შენიშვნით მონიშნული შედეგი'> *</span>}</td>
               <td><span className='print-only'>{entry.unit}</span><select className='screen-only' aria-label={`${standard.label} ერთეული`} value={entry.unit} onChange={(event) => changeMeasurement(standard.id, 'unit', event.target.value)}>{unitsByType[standard.unit].map((unit) => <option key={unit}>{unit}</option>)}</select>{entry.unit !== standard.unit && result.value !== undefined && <div className='hint'>≈ {entry.value.match(/^\s*(<=|>=|<|>|≤|≥)/)?.[1]}{Number(result.value.toPrecision(8))} {standard.unit}</div>}</td>
