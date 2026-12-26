@@ -143,11 +143,35 @@ const Docs = () => {
           </Actions>
         </DivItem>)}
       </DivBody>
-      {selected && <Dialog ref={dialog} onCancel={(event) => { event.preventDefault(); closeDialog() }} aria-labelledby="document-update-title">
+      {selected && <Dialog ref={dialog} onCancel={(event) => { event.preventDefault(); closeDialog() }} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeDialog() } }} aria-labelledby="document-update-title" aria-describedby="document-update-description">
         <form onSubmit={updateDocument}>
-          <h2 id="document-update-title">დოკუმენტის განახლება</h2>
-          <p>{selected.title}</p>
-          <label>აირჩიეთ PDF (მაქსიმუმ 50 MB)<input type="file" accept=".pdf,application/pdf" disabled={busy} onChange={(event) => setFile(event.target.files?.[0] || null)} /></label>
+          <div className="dialog-header">
+            <div>
+              <h2 id="document-update-title">დოკუმენტის განახლება</h2>
+              <p id="document-update-description">აირჩიეთ ახალი ფაილი არსებული დოკუმენტის ჩასანაცვლებლად.</p>
+            </div>
+            <button className="close-button" type="button" onClick={closeDialog} disabled={busy} aria-label="ფანჯრის დახურვა">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+          <div className="document-card">
+            <img src={pdf} alt="" />
+            <div>
+              <span>დოკუმენტი</span>
+              <p>{selected.title}</p>
+            </div>
+          </div>
+          <div className="file-field">
+            <label htmlFor="document-file">ახალი ფაილი</label>
+            <div className="file-picker">
+              <span className="file-picker-button" aria-hidden="true">ფაილის არჩევა</span>
+              <span className="file-name" aria-hidden="true">{file ? file.name : 'ფაილი არ არის არჩეული'}</span>
+              <input id="document-file" type="file" accept=".pdf,application/pdf" disabled={busy} aria-describedby="document-file-hint" onChange={(event) => { setFile(event.target.files?.[0] || null); setError('') }} />
+            </div>
+            <p id="document-file-hint">PDF ფორმატი · მაქსიმუმ 50 MB</p>
+          </div>
           {error && <Notice role="alert">{error}</Notice>}
           <DialogActions>
             <button type="button" onClick={closeDialog} disabled={busy}>გაუქმება</button>
@@ -295,27 +319,65 @@ const Notice = styled.p`
 `
 
 const Dialog = styled.dialog`
-  max-width: min(58rem, calc(100vw - 3rem));
+  width: min(58rem, calc(100% - 3.2rem));
+  max-width: none;
+  max-height: calc(100% - 3.2rem);
   margin: auto;
-  padding: 2.4rem;
+  padding: 3rem;
   border: 0;
-  border-radius: 0.8rem;
+  border-radius: 1.6rem;
+  background: #fff;
+  box-shadow: 0 2rem 6rem rgba(19, 38, 29, 0.22);
   color: #25352a;
   font-size: 1.6rem;
-  &::backdrop { background: rgba(0, 0, 0, 0.55); }
-  h2, p { margin-bottom: 1.5rem; }
-  label { display: grid; gap: 0.8rem; }
-  input { font: inherit; max-width: 100%; }
+  overflow: auto;
+
+  &::backdrop { background: rgba(15, 30, 23, 0.6); }
+  & * { font-size: inherit; }
+  .dialog-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1.6rem; }
+  h2 { font-size: 2.2rem; line-height: 1.4; font-weight: 800; }
+  #document-update-description { margin-top: 0.8rem; color: #53665a; font-size: max(1.4rem, 14px); line-height: 1.6; }
+  .close-button { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; border-radius: 50%; background: #f0f5f1; color: #385943; cursor: pointer; }
+  .close-button:hover:not(:disabled) { background: #e2eee5; }
+  .close-button svg { width: 2rem; height: 2rem; }
+  .close-button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .document-card { display: flex; align-items: flex-start; gap: 1.4rem; margin-top: 2.4rem; padding: 1.6rem; border: 1px solid #dce8df; border-radius: 1rem; background: #f5f9f6; }
+  .document-card img { flex: 0 0 3rem; width: 3rem; height: 3rem; }
+  .document-card div { min-width: 0; }
+  .document-card span { display: block; margin-bottom: 0.4rem; color: #536b5a; font-size: max(1.2rem, 12px); font-weight: 700; }
+  .document-card p { color: #263d2e; font-size: max(1.4rem, 14px); font-weight: 700; line-height: 1.6; overflow-wrap: anywhere; }
+  .file-field { display: grid; gap: 0.8rem; margin-top: 2.4rem; }
+  .file-field label { font-size: max(1.5rem, 14px); font-weight: 700; }
+  .file-picker { position: relative; display: flex; align-items: center; gap: 1.2rem; min-height: 5.6rem; padding: 0.8rem; border: 1px solid #b8cabc; border-radius: 0.8rem; background: #fff; }
+  .file-picker:focus-within { outline: 3px solid #30794b; outline-offset: 3px; }
+  .file-picker-button { flex: 0 0 auto; padding: 1rem 1.4rem; border-radius: 0.5rem; background: #e8f1ea; color: #315b3c; font-size: max(1.4rem, 14px); font-weight: 700; }
+  .file-name { min-width: 0; color: #3c5042; font-size: max(1.4rem, 14px); line-height: 1.4; overflow-wrap: anywhere; }
+  .file-picker input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  .file-picker input:disabled { cursor: not-allowed; }
+  .file-field p { color: #53665a; font-size: max(1.3rem, 13px); line-height: 1.5; }
+  button:focus-visible { outline: 3px solid #30794b; outline-offset: 3px; }
+
+  @media (max-width: 560px) {
+    padding: 2rem;
+    h2 { font-size: 2rem; }
+    .document-card { margin-top: 2rem; }
+  }
 `
 
 const DialogActions = styled.div`
   display: flex;
-  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 1rem;
-  margin-top: 2rem;
-  button { padding: 1rem 1.5rem; font: inherit; cursor: pointer; }
-  button:disabled { cursor: not-allowed; }
+  margin-top: 2.8rem;
+  button { min-height: max(4.8rem, 44px); padding: 1rem 2rem; border: 1px solid #b8cabc; border-radius: 0.7rem; background: #fff; color: #315b3c; font-size: max(1.5rem, 14px); font-weight: 700; cursor: pointer; }
+  button:hover:not(:disabled) { background: #f0f5f1; }
+  button[type='submit'] { border-color: #507c5c; background: #507c5c; color: #fff; }
+  button[type='submit']:hover:not(:disabled) { border-color: #3d6247; background: #3d6247; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  @media (max-width: 560px) {
+    flex-direction: column-reverse;
+    button { width: 100%; }
+  }
 `
 
 const Span = styled.span`
