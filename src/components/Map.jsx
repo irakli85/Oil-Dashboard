@@ -1090,6 +1090,16 @@ const LiveMap = styled(MapContainer)`
   height: 100%;
   border-radius: 0 1.5rem 1.5rem 0;
 
+  && .leaflet-bottom.leaflet-right {
+    max-width: calc(100% - 155px);
+  }
+
+  && .leaflet-control-attribution,
+  && .leaflet-control-attribution * {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
   && .leaflet-popup-content {
     min-width: 180px;
     margin: 12px 16px;
