@@ -1,8 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { loginAdmin } from './admin-auth.js'
 import { createDocumentRoutes } from './document-routes.js'
+
+const execFileAsync = promisify(execFile)
 
 function response() {
   return {
@@ -25,6 +29,7 @@ test('only authenticated users can publish valid PDFs and publication replaces t
     ADMIN_PASSWORD: 'test-document-password',
     ADMIN_SESSION_SECRET: 'test-secret-with-at-least-thirty-two-bytes',
   })
+
   const validPdf = await readFile(new URL('../public/docs/124.pdf', import.meta.url))
   const uploadId = 'c16a1ff7-8131-4efb-893a-120016ef4642'
   const stages = new Map()
@@ -82,4 +87,20 @@ test('only authenticated users can publish valid PDFs and publication replaces t
       else process.env[key] = value
     }
   }
+})
+
+test('a missing PDF worker is not classified as an invalid PDF', async () => {
+  const script = `
+    import { GlobalWorkerOptions } from 'pdfjs-dist/legacy/build/pdf.mjs'
+    import { readFile } from 'node:fs/promises'
+    import { validatePdf } from './server/document-routes.js'
+    GlobalWorkerOptions.workerSrc = './missing-pdf-worker.mjs'
+    try {
+      await validatePdf(await readFile('./public/docs/kodex.pdf'))
+      process.exitCode = 1
+    } catch (error) {
+      if (!error.message.includes('Setting up fake worker failed')) throw error
+    }
+  `
+  await execFileAsync(process.execPath, ['--input-type=module', '-e', script])
 })

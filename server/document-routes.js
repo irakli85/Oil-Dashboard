@@ -1,4 +1,4 @@
-import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { getDocument, InvalidPDFException } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { documents } from '../src/data/documents.js'
 import { requireAdmin } from './admin-auth.js'
 import { createDocumentStorage } from './document-storage.js'
@@ -6,14 +6,15 @@ import { createDocumentStorage } from './document-storage.js'
 const ids = new Set(documents.map((document) => document.id))
 const uploadIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
-async function validatePdf(bytes) {
+export async function validatePdf(bytes) {
   if (bytes.subarray(0, 5).toString('ascii') !== '%PDF-') return false
   const task = getDocument({ data: new Uint8Array(bytes), disableFontFace: true, useSystemFonts: false })
   try {
     const pdf = await task.promise
     return pdf.numPages > 0
-  } catch {
-    return false
+  } catch (error) {
+    if (error instanceof InvalidPDFException || error.name === 'PasswordException') return false
+    throw error
   } finally {
     await task.destroy()
   }

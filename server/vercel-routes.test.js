@@ -16,3 +16,9 @@ test('legacy document URLs redirect to their download API', async () => {
 
   assert.equal(config.routes.some(({ src }) => new RegExp(src).test('/docs/unknown.pdf')), false)
 })
+
+test('the document function includes the PDF parser worker', async () => {
+  const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'))
+  assert.equal(config.functions['api/*resource*.js'].includeFiles, 'node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs')
+  await readFile(new URL('../node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs', import.meta.url))
+})
