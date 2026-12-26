@@ -1,43 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Container } from './Measurment'
-import customs from '../assets/Customs.svg'
+import CategoryHeader from './CategoryHeader'
+import docsIcon from '../assets/docs.svg'
 import styled from 'styled-components'
 import pdf from '../assets/pdf.svg'
-import { motion } from 'framer-motion';
 import { documents, maxDocumentSize } from '../data/documents'
 import { useAdminAuth } from './AdminAuthProvider'
 import { getAdminAuthHeaders } from '../services/adminAuth'
-
-const containerVariants = {
-  hidden: {
-    opacity: 0,
-    x: '-100vw'
-  },
-  visible: {
-    opacity: 1,
-    x: 0,
-    transition: {
-      type: 'spring',
-      mass: 0.4,
-      damping: 8,
-      when: 'beforeChildren',
-      staggerChildren: 0.8
-    }
-  }
-}
-
-const childrenVariants = {
-  hidden: {
-    opacity: 0,
-    x:'-100vw'
-  },
-  visible: {
-    opacity: 1,
-    x: 0
-  }
-}
-
-
 
 function formatDate(value) {
   const date = value.length === 10 ? new Date(`${value}T12:00:00Z`) : new Date(value)
@@ -119,18 +88,15 @@ const Docs = () => {
 
   return (
     <Container>
-      <DivHead>
-        <Img src={customs} alt="customs" />
-        <P>კანონმდებლობა და სხვა სასარგებლო რესურსები</P>
-      </DivHead>
+      <CategoryHeader
+        title="დოკუმენტები"
+        description="კანონმდებლობა და სხვა სასარგებლო რესურსები"
+        icon={docsIcon}
+      />
       {message && <Notice role="status">{message}</Notice>}
       {error && !selected && <Notice role="alert">{error}</Notice>}
-      <DivBody 
-        variants={containerVariants}
-        initial='hidden'
-        animate='visible'
-      >
-        {documents.map((document) => <DivItem variants={childrenVariants} key={document.id}>
+      <DivBody>
+        {documents.map((document) => <DivItem key={document.id}>
           <DivItem1>
             <img src={pdf} alt="pdf" />
             <Pitem>{document.title}
@@ -183,21 +149,7 @@ const Docs = () => {
   )
 }
 
-const Img = styled.img`
-    width: 100%;
-    border-radius: 1.5rem;
-`
-
-const DivHead = styled.div`
-  position: relative;
-
-  @media (max-width: 640px) {
-    width: min(calc(100% + 3.2rem + 50px), calc(100vw - 1.8rem));
-    margin-left: 0;
-  }
-`
-
-const DivBody = styled(motion.div)`
+const DivBody = styled.div`
   margin-top: 5rem;
   display: flex;
   flex-direction: column;
@@ -210,27 +162,7 @@ const DivBody = styled(motion.div)`
   }
 `
 
-const P = styled.p`
-  width: min(100%, 100rem);
-  font-size: 2.7rem;
-  color: #fff;
-  font-weight: 900;
-  position: absolute;
-  text-align: center;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  padding: 0 1.5rem;
-
-  @media (max-width: 640px) {
-    padding: 0 0.8rem;
-  }
-
-  @media (max-width: 560px) {
-    font-size: 2.3rem;
-  }
-`
-const DivItem = styled(motion.div)`
+const DivItem = styled.div`
   display: flex;
   gap: 2rem;
   align-items: center;
@@ -279,7 +211,6 @@ const ItemBtn = styled.a`
     background: #507C5C;
     color: #fff;
   }
-  transition: all 0.5s ease-in-out;
   padding: 1rem;
   justify-self: end;
   text-decoration: none;
