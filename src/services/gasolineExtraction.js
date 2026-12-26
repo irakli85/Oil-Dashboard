@@ -119,6 +119,7 @@ function extractRightmostResultTable(items, rows, rowTolerance, standards, candi
 
 function extractPaddleRowsWithMetadata(pages, standards = gasolineStandards) {
   const candidates = Object.fromEntries(standards.map(({ id }) => [id, []]))
+  const reviewCandidates = Object.fromEntries(standards.map(({ id }) => [id, []]))
   const methodCandidates = Object.fromEntries(standards.map(({ id }) => [id, []]))
   const methodLayoutIds = new Set()
   const rightmostResultPages = new Set()
@@ -236,11 +237,17 @@ function extractPaddleRowsWithMetadata(pages, standards = gasolineStandards) {
           })
         let matchedCount = 0
         for (const { index, result, unitRow } of unitPairs) {
-          if (!unitRow) continue
-          const unit = normalizeUnit(unitRow.text)
+          const label = labels[index]
+          const unit = normalizeUnit(unitRow?.text || '')
+          if (!unitRow && standards.some(({ id }) => id === 'ethers') && /\bethers?\b/i.test(label)) {
+            reviewCandidates.ethers.push({ ...result, unit: '', reviewReason: 'unread-unit' })
+          }
+          if (unit === '% m/m' && standards.some(({ id }) => id === 'oxygen') && /^oxygenates?\s+content$/i.test(label)) {
+            reviewCandidates.oxygen.push({ ...result, unit, reviewReason: 'oxygenates-label' })
+          }
           if (!unit) continue
           for (const standard of standards) {
-            if (!matchesStandardLabel(standard, labels[index])) continue
+            if (!matchesStandardLabel(standard, label)) continue
             candidates[standard.id].push({ ...result, unit })
             matchedCount += 1
           }
@@ -372,7 +379,10 @@ function extractPaddleRowsWithMetadata(pages, standards = gasolineStandards) {
       : values
     return uniqueValues.length === 1 ? [[id, uniqueValues[0]]] : []
   }))
-  return { results, hasReversedResultTable, rightmostResultPages }
+  const suggestions = Object.fromEntries(Object.entries(reviewCandidates)
+    .filter(([, values]) => values.length === 1)
+    .map(([id, values]) => [id, values[0]]))
+  return { results, suggestions, hasReversedResultTable, rightmostResultPages }
 }
 
 export function extractPaddleRows(pages, standards = gasolineStandards) {
@@ -497,6 +507,9 @@ export async function completeQualityExtraction(textPages, standards, readOcr) {
           (entry.value === other.value && entry.unit === other.unit && Boolean(entry.marked) === Boolean(other.marked))
       }))
     extracted = { ...textResults, ...additional }
+    for (const [id, suggestion] of Object.entries(paddleExtraction.suggestions)) {
+      if (!extracted[id]) extracted[id] = suggestion
+    }
   }
   const text = [...textPages, ...ocrPages, ...paddlePages].flat().map((item) => item.text).join(' ')
   if (extracted.cetane && /cetane\s+number/i.test(text) && /(?:informational\s+purposes\s+only|not\s+be\s+considered\s+a\s+direc)/i.test(text)) {

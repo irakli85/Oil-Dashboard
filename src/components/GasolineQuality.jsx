@@ -82,6 +82,8 @@ const Page = styled.section`
   .indicator-number { display: grid; width: 2.6rem; height: 2.6rem; flex: 0 0 auto; place-items: center; border-radius: .7rem; background: #e8f4ef; color: #278568; font-size: 1.2rem; font-weight: 700; }
   td input { width: 9rem; }
   td select { width: 11rem; }
+  .candidate { margin-top: .8rem; color: #854d0e; line-height: 1.4; }
+  .candidate button { min-height: 4.4rem; margin: .6rem .5rem 0 0; padding: .8rem; }
   .result-pass input { border-color: #278568; background: #e8f4ef; color: #17684f; }
   .result-fail input { border-color: #dfe8e4; background: #fee2e2; color: #53645d; }
   .status-pass { color: #168565; }
@@ -142,7 +144,7 @@ function MissingMeasurementsDialog({ labels, onClose }) {
   }, [])
   return <dialog ref={ref} className='missing-dialog' aria-labelledby='missing-measurements-title' aria-describedby='missing-measurements-description' onCancel={(event) => { event.preventDefault(); onClose() }} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onClose() } }}>
     <h2 id='missing-measurements-title'>მონაცემების ხელით შევსება</h2>
-    <p id='missing-measurements-description'>შემდეგი მაჩვენებლების ამოკითხვა ვერ მოხერხდა. მონაცემები შეავსეთ ხელით:</p>
+    <p id='missing-measurements-description'>შემდეგი მაჩვენებლები შეავსეთ ხელით ან დაადასტურეთ შემოთავაზებული მნიშვნელობა:</p>
     <ul>{labels.map((label) => <li key={label}>{label}</li>)}</ul>
     <button type='button' onClick={onClose}>გასაგებია</button>
   </dialog>
@@ -162,6 +164,7 @@ export default function GasolineQuality() {
   const [message, setMessage] = useState('')
   const [messageVariant, setMessageVariant] = useState('')
   const [missingMeasurements, setMissingMeasurements] = useState([])
+  const [suggestions, setSuggestions] = useState({})
 
   useEffect(() => {
     let active = true
@@ -179,6 +182,7 @@ export default function GasolineQuality() {
     setFuelType(type)
     setProduct(type === 'diesel' ? 'დიზელი' : 'ბენზინი')
     setMeasurements(blankMeasurements(type))
+    setSuggestions({})
     setReviewed(false)
     setMessage('')
     setMessageVariant('')
@@ -186,6 +190,30 @@ export default function GasolineQuality() {
 
   function changeMeasurement(id, key, value) {
     setMeasurements((current) => ({ ...current, [id]: { ...current[id], [key]: value } }))
+    if (key === 'value') removeSuggestion(id)
+    setReviewed(false)
+  }
+
+  function removeSuggestion(id) {
+    setSuggestions((current) => {
+      const next = { ...current }
+      delete next[id]
+      return next
+    })
+    setReviewed(false)
+  }
+
+  function confirmSuggestion(id) {
+    const suggestion = suggestions[id]
+    setMeasurements((current) => ({
+      ...current,
+      [id]: {
+        value: suggestion.value,
+        unit: suggestion.unit || current[id].unit,
+        ...(suggestion.marked ? { marked: true } : {}),
+      },
+    }))
+    removeSuggestion(id)
     setReviewed(false)
   }
 
@@ -201,13 +229,17 @@ export default function GasolineQuality() {
     try {
       const extracted = await readGasolinePdf(file, setProgress, standards)
       const next = blankMeasurements(fuelType)
+      const nextSuggestions = {}
       let count = 0
       for (const [id, entry] of Object.entries(extracted)) {
         const standard = standards.find((item) => item.id === id)
-        if (standard && unitsByType[standard.unit].includes(entry.unit)) { next[id] = entry; count += 1 }
+        if (!standard) continue
+        if (entry.reviewReason) nextSuggestions[id] = entry
+        else if (unitsByType[standard.unit].includes(entry.unit)) { next[id] = entry; count += 1 }
       }
+      setSuggestions(nextSuggestions)
       setMissingMeasurements(standards.filter((standard) => !next[standard.id].value).map((standard) => standard.label))
-      if (!count) {
+      if (!count && !Object.keys(nextSuggestions).length) {
         setMessage('მაჩვენებლების ამოცნობა ვერ მოხერხდა. შეავსეთ მონაცემები ხელით და გადაამოწმეთ სერტიფიკატთან.')
         return
       }
@@ -252,6 +284,7 @@ export default function GasolineQuality() {
     setFuelType(report.fuel_type || 'gasoline')
     setProduct(report.product)
     setMeasurements(report.measurements)
+    setSuggestions({})
     setReviewed(false)
     setMessage('')
     setMessageVariant('')
@@ -267,7 +300,7 @@ export default function GasolineQuality() {
         <p className='hint upload-intro'>აირჩიეთ საწვავის ტიპი და ატვირთეთ ხარისხის სერთიფიკატი PDF ფორმატში</p>
         <div className='upload'>
           <label className='fuel-type'>საწვავის ტიპი<select value={fuelType} disabled={busy} onChange={(event) => changeFuelType(event.target.value)}><option value='gasoline'>ბენზინი</option><option value='diesel'>დიზელი</option></select></label>
-          <label>ხარისხის სერტიფიკატი (PDF)<span className='file-picker'><input type='file' aria-label='ხარისხის სერტიფიკატი (PDF)' aria-describedby='quality-file-name' disabled={busy} accept='.pdf,application/pdf' onChange={(event) => { setFile(event.target.files?.[0] || null); setReviewed(false) }} /><span className='file-picker-button' aria-hidden='true'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round' strokeLinejoin='round'><path d='M12 16V4m-4 4 4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3'/></svg>აირჩიე ფაილი</span><span id='quality-file-name' className='file-name' title={file?.name}>{file?.name || 'ფაილი არ არის არჩეული'}</span></span></label>
+          <label>ხარისხის სერტიფიკატი (PDF)<span className='file-picker'><input type='file' aria-label='ხარისხის სერტიფიკატი (PDF)' aria-describedby='quality-file-name' disabled={busy} accept='.pdf,application/pdf' onChange={(event) => { setFile(event.target.files?.[0] || null); setSuggestions({}); setReviewed(false) }} /><span className='file-picker-button' aria-hidden='true'><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round' strokeLinejoin='round'><path d='M12 16V4m-4 4 4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3'/></svg>აირჩიე ფაილი</span><span id='quality-file-name' className='file-name' title={file?.name}>{file?.name || 'ფაილი არ არის არჩეული'}</span></span></label>
           <button type='button' disabled={busy} onClick={importPdf}>მონაცემების ამოცნობა</button>
         </div>
         {busy && <p role='status' className='processing-status'>მუშავდება<span className='processing-dots' aria-hidden='true'><span>.</span><span>.</span><span>.</span></span>{progress && ` ${progress}`}</p>}
@@ -287,6 +320,7 @@ export default function GasolineQuality() {
           <tbody>{standards.map((standard, index) => {
             const entry = measurements[standard.id]
             const result = results[standard.id]
+            const suggestion = suggestions[standard.id]
             return <tr key={standard.id}>
               <td>
                 <div className='indicator-label'>
@@ -298,7 +332,17 @@ export default function GasolineQuality() {
                 {standard.id === 'vapor' && <p id='vapor-info' className='screen-only hint vapor-info' hidden={!vaporInfoOpen}>{vaporExplanation}</p>}
               </td>
               <td>{standard.direction === 'max' ? '≤' : standard.exclusive ? '>' : '≥'} {standard.limit} {standard.unit}</td>
-              <td className={`result-${result.status}`}><span className='print-only'>{entry.value || '—'}{entry.marked ? '*' : ''}</span><input className='screen-only' aria-label={`${standard.label} შედეგი`} value={entry.value} onChange={(event) => changeMeasurement(standard.id, 'value', event.target.value)} placeholder='—' />{entry.marked && <span className='screen-only' aria-label='სერტიფიკატში შენიშვნით მონიშნული შედეგი'> *</span>}</td>
+              <td className={`result-${result.status}`}>
+                <span className='print-only'>{entry.value || '—'}{entry.marked ? '*' : ''}</span>
+                <input className='screen-only' aria-label={`${standard.label} შედეგი`} value={entry.value} onChange={(event) => changeMeasurement(standard.id, 'value', event.target.value)} placeholder='—' />
+                {entry.marked && <span className='screen-only' aria-label='სერტიფიკატში შენიშვნით მონიშნული შედეგი'> *</span>}
+                {suggestion && <div className='candidate screen-only'>
+                  <div>სავარაუდო: {suggestion.value}{suggestion.unit ? ` ${suggestion.unit}` : ''}</div>
+                  <div>{suggestion.reviewReason === 'oxygenates-label' ? 'სერტიფიკატში: Oxygenates content. გადაამოწმეთ მაჩვენებელი.' : 'ერთეული ვერ ამოიკითხა. გადაამოწმეთ არჩეული ერთეული.'}</div>
+                  <button type='button' onClick={() => confirmSuggestion(standard.id)} aria-label={`${standard.label}: დადასტურება (${suggestion.unit || entry.unit})`}>დადასტურება ({suggestion.unit || entry.unit})</button>
+                  <button type='button' className='secondary' onClick={() => removeSuggestion(standard.id)} aria-label={`${standard.label}: კანდიდატის უარყოფა`}>უარყოფა</button>
+                </div>}
+              </td>
               <td><span className='print-only'>{entry.unit}</span><select className='screen-only' aria-label={`${standard.label} ერთეული`} value={entry.unit} onChange={(event) => changeMeasurement(standard.id, 'unit', event.target.value)}>{unitsByType[standard.unit].map((unit) => <option key={unit}>{unit}</option>)}</select>{entry.unit !== standard.unit && result.value !== undefined && <div className='hint'>≈ {entry.value.match(/^\s*(<=|>=|<|>|≤|≥)/)?.[1]}{Number(result.value.toPrecision(8))} {standard.unit}</div>}</td>
               <td className={`status status-${result.status}`} aria-label={result.status === 'unknown' ? 'შეფასებისთვის არასაკმარისი მონაცემები' : undefined}>{result.status === 'unknown' ? statusLabels.unknown : <span className='status-badge'>{statusLabels[result.status]}</span>}</td>
             </tr>
@@ -308,10 +352,11 @@ export default function GasolineQuality() {
       {fuelType === 'gasoline' && <p className='hint vapor-info print-only'>{vaporExplanation}</p>}
       {Object.values(measurements).some((entry) => entry.marked) && <p className='hint'>* სერტიფიკატში შედეგს ახლავს შენიშვნა. გადაამოწმეთ ლაბორატორიის განმარტება; შედარება ეფუძნება მითითებულ რიცხვით ზღვარს.</p>}
       <div className='screen-only review-actions'>
+        {Object.keys(suggestions).length > 0 && <p className='message'>შენახვამდე ან ბეჭდვამდე დაადასტურეთ ან უარყავით შემოთავაზებული მნიშვნელობები.</p>}
         <label><input type='checkbox' checked={reviewed} onChange={(event) => setReviewed(event.target.checked)} /> გადავამოწმე მონაცემები სერტიფიკატთან</label>
         <div className='actions'>
-          <button type='button' onClick={save} disabled={!reviewed || busy || !product.trim()}>შედეგის შენახვა</button>
-          <button type='button' className='secondary print-action' onClick={() => window.print()} disabled={!reviewed || !product.trim()}><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round' strokeLinejoin='round' aria-hidden='true'><path d='M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2'/><path d='M6 14h12v7H6zM18 12h.01'/></svg>ბეჭდვა</button>
+          <button type='button' onClick={save} disabled={!reviewed || busy || !product.trim() || Object.keys(suggestions).length > 0}>შედეგის შენახვა</button>
+          <button type='button' className='secondary print-action' onClick={() => window.print()} disabled={!reviewed || !product.trim() || Object.keys(suggestions).length > 0}><svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round' strokeLinejoin='round' aria-hidden='true'><path d='M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2'/><path d='M6 14h12v7H6zM18 12h.01'/></svg>ბეჭდვა</button>
         </div>
       </div>
     </div>

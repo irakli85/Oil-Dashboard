@@ -196,6 +196,35 @@ test('extracts a scanned gasoline table when units precede results and labels ar
   )
 })
 
+test('offers ambiguous readings for review without assigning an absent ether unit', async () => {
+  const item = (text, x, y) => ({ text, score: 0.99, poly: [[x, y], [x + 60, y], [x + 60, y + 20], [x, y + 20]] })
+  const page = [
+    item('Test', 10, 0), item('Method', 200, 0), item('Unit', 400, 0), item('Result', 600, 0), item('Max', 800, 0),
+    item('Methyl-propyl alcohol', 10, 40), item('%vol', 400, 40), item('<0.05', 600, 40),
+    item('Ethers (5 or more C atoms)', 10, 75), item('2.1', 600, 75),
+    item('Oxygenates content', 10, 110), item('%mass', 400, 110), item('0.7', 600, 110),
+    item('Other Oxygenates', 10, 145), item('%vol', 400, 145), item('0.2', 600, 145),
+  ]
+
+  assert.deepEqual(extractPaddleRows([page]), {
+    isobutyl: { value: '<0.05', unit: '% v/v' },
+    other: { value: '0.2', unit: '% v/v' },
+  })
+  const extract = (pages) => completeQualityExtraction([], gasolineStandards, async () => ({ paddlePages: pages, ocrPages: [] }))
+  assert.deepEqual(await extract([page]), {
+    isobutyl: { value: '<0.05', unit: '% v/v' },
+    other: { value: '0.2', unit: '% v/v' },
+    ethers: { value: '2.1', unit: '', reviewReason: 'unread-unit' },
+    oxygen: { value: '0.7', unit: '% m/m', reviewReason: 'oxygenates-label' },
+  })
+  const duplicates = await extract([page, page])
+  assert.equal(duplicates.ethers, undefined)
+  assert.equal(duplicates.oxygen, undefined)
+  assert.deepEqual(extractPaddleRows([page.map((entry) => (
+    entry.text === 'Methyl-propyl alcohol' ? { ...entry, text: 'Methyl-propyl ether' } : entry
+  ))]).isobutyl, undefined)
+})
+
 test('recognizes footnotes before OCR method columns and low-confidence degree symbols', () => {
   const standards = dieselStandards.filter(({ id }) => ['cetane', 'polycyclic', 'distillation'].includes(id))
   const item = (text, x, y, score = 0.99) => ({ text, score, poly: [[x, y], [x + 30, y], [x + 30, y + 16], [x, y + 16]] })

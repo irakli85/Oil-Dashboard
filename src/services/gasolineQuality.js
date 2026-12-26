@@ -11,7 +11,7 @@ export const gasolineStandards = [
   { id: 'methanol', label: 'მეთანოლის მოცულობითი წილი', unit: '% v/v', limit: 3, direction: 'max', pattern: /\bmethanol\b/i },
   { id: 'ethanol', label: 'ეთანოლის მოცულობითი წილი', unit: '% v/v', limit: 5, direction: 'max', pattern: /\bethanol\b/i },
   { id: 'isopropyl', label: 'იზოპროპილის სპირტის მოცულობითი წილი', unit: '% v/v', limit: 10, direction: 'max', pattern: /\biso[\s-]*prop(?:yl|anol)\b/i },
-  { id: 'isobutyl', label: 'მეთილპროპილის (იზობუტილის) სპირტის მოცულობითი წილი', unit: '% v/v', limit: 10, direction: 'max', pattern: /\biso[\s-]*but(?:yl|anol)\b/i },
+  { id: 'isobutyl', label: 'მეთილპროპილის (იზობუტილის) სპირტის მოცულობითი წილი', unit: '% v/v', limit: 10, direction: 'max', pattern: /\b(?:iso[\s-]*but(?:yl|anol)|methyl[\s-]*propyl\s+alcohol)\b/i },
   { id: 'tertbutyl', label: 'მესამეული ბუტილის სპირტის მოცულობითი წილი', unit: '% v/v', limit: 7, direction: 'max', pattern: /\btert[\s-]*but(?:yl|anol)\b/i },
   { id: 'ethers', label: 'ეთერების მოცულობითი წილი (5 ან მეტი C ატომით)', unit: '% v/v', limit: 15, direction: 'max', pattern: /\bethers?\b/i },
   { id: 'other', label: 'სხვა ოქსიგენატების მოცულობითი წილი', unit: '% v/v', limit: 10, direction: 'max', pattern: /\bother[s]?\s+oxygenates?\b/i },
