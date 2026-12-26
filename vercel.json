@@ -1,6 +1,15 @@
 {
   "routes": [
-    { "src": "^/docs/(3376|20839|22970|kodex|257|455|21|24|124|238)\\.pdf$", "dest": "/api/documents?mode=download&id=$1" },
+    { "src": "^/docs/3376\\.pdf$", "status": 307, "headers": { "Location": "/api/documents?mode=download&id=3376" } },
+    { "src": "^/docs/20839\\.pdf$", "status": 307, "headers": { "Location": "/api/documents?mode=download&id=20839" } },
+    { "src": "^/docs/22970\\.pdf$", "status": 307, "headers": { "Location": "/api/documents?mode=download&id=22970" } },
+    { "src": "^/docs/kodex\\.pdf$", "status": 307, "headers": { "Location": "/api/documents?mode=download&id=kodex" } },
+    { "src": "^/docs/257\\.pdf$", "status": 307, "headers": { "Location": "/api/documents?mode=download&id=257" } },
+    { "src": "^/docs/455\\.pdf$", "status": 307, "headers": { "Location": "/api/documents?mode=download&id=455" } },
+    { "src": "^/docs/21\\.pdf$", "status": 307, "headers": { "Location": "/api/documents?mode=download&id=21" } },
+    { "src": "^/docs/24\\.pdf$", "status": 307, "headers": { "Location": "/api/documents?mode=download&id=24" } },
+    { "src": "^/docs/124\\.pdf$", "status": 307, "headers": { "Location": "/api/documents?mode=download&id=124" } },
+    { "src": "^/docs/238\\.pdf$", "status": 307, "headers": { "Location": "/api/documents?mode=download&id=238" } },
     { "src": "^/((?!api/)[^.]+)$", "dest": "/", "status": 200 }
   ]
 }
