@@ -1,10 +1,12 @@
-import React from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Container } from './Measurment'
 import customs from '../assets/Customs.svg'
 import styled from 'styled-components'
 import pdf from '../assets/pdf.svg'
-import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion';
+import { documents, maxDocumentSize } from '../data/documents'
+import { useAdminAuth } from './AdminAuthProvider'
+import { getAdminAuthHeaders } from '../services/adminAuth'
 
 const containerVariants = {
   hidden: {
@@ -37,120 +39,122 @@ const childrenVariants = {
 
 
 
-const Docs = () => {  
-    
+function formatDate(value) {
+  const date = value.length === 10 ? new Date(`${value}T12:00:00Z`) : new Date(value)
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tbilisi', day: '2-digit', month: '2-digit', year: 'numeric' }).format(date).replaceAll('/', '.')
+}
+
+async function request(body) {
+  const response = await fetch('/api/documents', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getAdminAuthHeaders() },
+    body: JSON.stringify(body),
+  })
+  const data = await response.json()
+  if (!response.ok) throw new Error(data.error || 'დოკუმენტის განახლება ვერ მოხერხდა')
+  return data
+}
+
+const Docs = () => {
+  const { isAuthenticated } = useAdminAuth()
+  const [updates, setUpdates] = useState(null)
+  const [selected, setSelected] = useState(null)
+  const [file, setFile] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const dialog = useRef(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch('/api/documents', { signal: controller.signal })
+      .then(async (response) => {
+        const data = await response.json()
+        if (!response.ok) throw new Error(data.error || 'დოკუმენტების ჩატვირთვა ვერ მოხერხდა')
+        setUpdates(Object.fromEntries(data.documents.map((item) => [item.id, item.updatedAt])))
+      })
+      .catch((cause) => { if (cause.name !== 'AbortError') setError(cause.message) })
+    return () => controller.abort()
+  }, [])
+
+  useEffect(() => {
+    if (selected) dialog.current?.showModal()
+  }, [selected])
+
+  function closeDialog() {
+    if (busy) return
+    dialog.current?.close()
+    setSelected(null)
+    setFile(null)
+  }
+
+  async function updateDocument(event) {
+    event.preventDefault()
+    if (!file || !file.name.toLowerCase().endsWith('.pdf') || file.size === 0 || file.size > maxDocumentSize) {
+      setError('აირჩიეთ PDF ფაილი, რომლის ზომა არ აღემატება 50 MB-ს.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const upload = await request({ action: 'begin', id: selected.id })
+      const form = new FormData()
+      Object.entries(upload.fields).forEach(([key, value]) => form.append(key, value))
+      form.append('file', new File([file], file.name, { type: 'application/pdf' }))
+      const response = await fetch(upload.url, { method: 'POST', body: form })
+      if (!response.ok) throw new Error('ფაილის ატვირთვა ვერ მოხერხდა')
+      const result = await request({ action: 'complete', id: selected.id, uploadId: upload.uploadId })
+      setUpdates((current) => ({ ...current, [selected.id]: result.document.updatedAt }))
+      setMessage(result.warning || 'დოკუმენტი წარმატებით განახლდა.')
+      dialog.current?.close()
+      setSelected(null)
+      setFile(null)
+    } catch (cause) {
+      setError(cause.message || 'დოკუმენტის განახლება ვერ მოხერხდა')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <Container>
       <DivHead>
         <Img src={customs} alt="customs" />
         <P>კანონმდებლობა და სხვა სასარგებლო რესურსები</P>
       </DivHead>
+      {message && <Notice role="status">{message}</Notice>}
+      {error && !selected && <Notice role="alert">{error}</Notice>}
       <DivBody 
         variants={containerVariants}
         initial='hidden'
         animate='visible'
       >
-        <DivItem variants={childrenVariants}>
+        {documents.map((document) => <DivItem variants={childrenVariants} key={document.id}>
           <DivItem1>
             <img src={pdf} alt="pdf" />
-            <Pitem>№3376 - ნავთობისა და ნავთობპროდუქტების რაოდენობის გაზომვის მეთოდების დასაშვები ცდომილების ნორმების დამტკიცების შესახებ
-              <Span>*განახლებულია - 02.11.2023</Span>
+            <Pitem>{document.title}
+              {updates?.[document.id] && <Span>*განახლებულია - {formatDate(updates[document.id])}</Span>}
             </Pitem>
-          </DivItem1>          
-          <ItemBtn to="/docs/3376.pdf" target="_blank" download>გადმოწერა</ItemBtn>
-        </DivItem>
-
-        <DivItem variants={childrenVariants}>
-          <DivItem1>
-            <img src={pdf} alt="pdf" />
-            <Pitem>№20839 - ნედლი ნავთობისა და ნავთობპროდუქტების ბუნებრივი დანაკარგის ნორმების დამტკიცების შესახებ
-              <Span>*განახლებულია - 05.04.2024</Span>
-            </Pitem>
-          </DivItem1>          
-          <ItemBtn to="/docs/20839.pdf" target="_blank" download>გადმოწერა</ItemBtn>
-        </DivItem>
-
-        <DivItem variants={childrenVariants}>
-          <DivItem1>
-            <img src={pdf} alt="pdf" />
-            <Pitem>№22970 - ცალკეულ საქონელზე ბუნებრივი დანაკარგის ნორმების დამტკიცების შესახებ
-              <Span>*განახლებულია - 05.04.2024</Span>
-            </Pitem>
-          </DivItem1>          
-          <ItemBtn to="/docs/22970.pdf" target="_blank" download>გადმოწერა</ItemBtn>
-        </DivItem>
-
-        <DivItem variants={childrenVariants}>
-          <DivItem1>
-            <img src={pdf} alt="pdf" />
-            <Pitem>საქართველოს საბაჟო კოდექსი
-              <Span>*განახლებულია - 02.11.2023</Span>
-            </Pitem>
-          </DivItem1>          
-          <ItemBtn to="/docs/kodex.pdf" target="_blank" download>გადმოწერა</ItemBtn>
-        </DivItem>
-
-        <DivItem variants={childrenVariants}>
-          <DivItem1>
-            <img src={pdf} alt="pdf" />
-            <Pitem>№257 - საქართველოს საბაჟო ტერიტორიაზე საქონლის გადაადგილებისა და გაფორმების შესახებ ინსტრუქციების დამტკიცების თაობაზე
-              <Span>*განახლებულია - 29.11.2023</Span>
-            </Pitem>
-          </DivItem1>          
-          <ItemBtn to="/docs/257.pdf" target="_blank" download>გადმოწერა</ItemBtn>
-        </DivItem>
-
-        <DivItem variants={childrenVariants}>
-          <DivItem1>
-            <img src={pdf} alt="pdf" />
-            <Pitem>№455 - საბაჟო საწყობისა და თავისუფალი ვაჭრობის პუნქტის საქმიანობის ნებართვების გაცემის წესებისა და პირობების შესახებ ინსტრუქციის დამტკიცების თაობაზე
-              <Span>*განახლებულია - 02.11.2023</Span>
-            </Pitem>
-          </DivItem1>          
-          <ItemBtn to="/docs/455.pdf" target="_blank" download>გადმოწერა</ItemBtn>
-        </DivItem>
-
-        <DivItem variants={childrenVariants}>
-          <DivItem1>
-            <img src={pdf} alt="pdf" />
-            <Pitem>№21 - საგარეო-ეკონომიკური საქმიანობის ეროვნული სასაქონლო ნომენკლატურის (სეს ესნ) დამტკიცების თაობაზე
-              <Span>*განახლებულია - 06.07.2024</Span>
-            </Pitem>
-          </DivItem1>          
-          <ItemBtn to="/docs/21.pdf" target="_blank" download>გადმოწერა</ItemBtn>
-        </DivItem>
-
-        <DivItem variants={childrenVariants}>
-          <DivItem1>
-            <img src={pdf} alt="pdf" />
-            <Pitem>№24 - ნავსადგურის წესების დამტკიცების შესახებ
-              <Span>*განახლებულია - 02.11.2023</Span>
-            </Pitem>
-          </DivItem1>          
-          <ItemBtn to="/docs/24.pdf" target="_blank" download>გადმოწერა</ItemBtn>
-        </DivItem>
-
-        <DivItem variants={childrenVariants}>
-          <DivItem1>
-            <img src={pdf} alt="pdf" />
-            <Pitem>№124 - საავტომობილო ბენზინის ხარისხობრივი ნორმების შესახებ
-              <Span>*განახლებულია - 29.11.2023</Span>
-            </Pitem>
-          </DivItem1>          
-          <ItemBtn to="/docs/124.pdf" target="_blank" download>გადმოწერა</ItemBtn>
-        </DivItem>
-
-        <DivItem variants={childrenVariants}>
-          <DivItem1>
-            <img src={pdf} alt="pdf" />
-            <Pitem>№238 - დიზელის საწვავის შემადგენლობის ნორმების, ანალიზის მეთოდებისა და მათი დანერგვის ღონისძიებათა შესახებ
-              <Span>*განახლებულია - 29.11.2023</Span>
-            </Pitem>
-          </DivItem1>          
-          <ItemBtn to="/docs/238.pdf" target="_blank" download>გადმოწერა</ItemBtn>
-        </DivItem>                
-
-      </DivBody>        
+          </DivItem1>
+          <Actions>
+            {updates && <ItemBtn href={`/docs/${document.id}.pdf`} target="_blank" rel="noopener noreferrer">გადმოწერა</ItemBtn>}
+            {isAuthenticated && <UpdateButton type="button" onClick={() => { setError(''); setSelected(document) }}>განახლება</UpdateButton>}
+          </Actions>
+        </DivItem>)}
+      </DivBody>
+      {selected && <Dialog ref={dialog} onCancel={(event) => { event.preventDefault(); closeDialog() }} aria-labelledby="document-update-title">
+        <form onSubmit={updateDocument}>
+          <h2 id="document-update-title">დოკუმენტის განახლება</h2>
+          <p>{selected.title}</p>
+          <label>აირჩიეთ PDF (მაქსიმუმ 50 MB)<input type="file" accept=".pdf,application/pdf" disabled={busy} onChange={(event) => setFile(event.target.files?.[0] || null)} /></label>
+          {error && <Notice role="alert">{error}</Notice>}
+          <DialogActions>
+            <button type="button" onClick={closeDialog} disabled={busy}>გაუქმება</button>
+            <button type="submit" disabled={busy || !file}>{busy ? 'იტვირთება...' : 'ჩანაცვლება'}</button>
+          </DialogActions>
+        </form>
+      </Dialog>}
     </Container>
   )
 }
@@ -238,7 +242,7 @@ const Pitem = styled.p`
     font-size: 1.6rem;
   }
 `
-const ItemBtn = styled(Link)`
+const ItemBtn = styled.a`
   background: #fff;
   width: 20rem;
   min-height: 5rem;
@@ -263,6 +267,55 @@ const ItemBtn = styled(Link)`
   @media (max-width: 768px) {
     width: 100%;
   }
+`
+
+const Actions = styled.div`
+  display: flex;
+  gap: 1rem;
+  @media (max-width: 768px) { flex-direction: column; }
+`
+
+const UpdateButton = styled.button`
+  min-width: 14rem;
+  min-height: 5rem;
+  padding: 1rem;
+  border: 0;
+  background: #507C5C;
+  color: #fff;
+  font-size: 1.6rem;
+  font-weight: 700;
+  cursor: pointer;
+  &:hover { background: #3d6247; }
+`
+
+const Notice = styled.p`
+  margin-top: 1.5rem;
+  font-size: 1.5rem;
+  color: #a13823;
+`
+
+const Dialog = styled.dialog`
+  max-width: min(58rem, calc(100vw - 3rem));
+  margin: auto;
+  padding: 2.4rem;
+  border: 0;
+  border-radius: 0.8rem;
+  color: #25352a;
+  font-size: 1.6rem;
+  &::backdrop { background: rgba(0, 0, 0, 0.55); }
+  h2, p { margin-bottom: 1.5rem; }
+  label { display: grid; gap: 0.8rem; }
+  input { font: inherit; max-width: 100%; }
+`
+
+const DialogActions = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 1rem;
+  margin-top: 2rem;
+  button { padding: 1rem 1.5rem; font: inherit; cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
 `
 
 const Span = styled.span`

@@ -19,6 +19,7 @@ test('shared Vercel function routes quality and protects reservoirs', async () =
   assert.equal((await call('/api/quality?resource=reservoirs', 'POST', {})).code, 400)
   assert.equal((await call('/api/quality/', 'PUT')).code, 405)
   assert.equal((await call('/api/reservoirs?resource=quality', 'GET')).code, 401)
+  assert.equal((await call('/docs/other.pdf', 'GET')).code, 400)
   assert.equal((await call('/api/unknown', 'GET')).code, 404)
 })
 

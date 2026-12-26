@@ -37,6 +37,12 @@ The declarations tab and its API require administrator authentication. It lists 
 
 Administrators can delete a declaration after confirmation. Its weight is subtracted from the current reservoir balance, or the balance is set to zero if it is smaller; the reservoir remains. The declaration details and identifier are removed, while the original movement and, if needed, a corrective subtraction remain in the movement history.
 
+## Updating documents
+
+The ten legislation PDFs on `/docs` are stored in a private Neon Object Storage bucket. Signed-in users can replace each PDF (maximum 50 MiB); the server verifies the PDF before publishing it and records the update time. Temporary uploads older than an hour are removed on the next upload. The original source PDFs remain in Git for initial import but are omitted from production builds; old Git history and previous deployments can still contain them. Other PDFs in `public/docs` are unchanged.
+
+Before deploying, configure `NEON_STORAGE_ENDPOINT`, `NEON_STORAGE_REGION`, `NEON_STORAGE_BUCKET`, `NEON_STORAGE_ACCESS_KEY_ID`, and `NEON_STORAGE_SECRET_ACCESS_KEY` in both the API environment and local development environment. The Neon credential needs `storage:read` and `storage:write`; do not commit it. Create a private bucket with a CORS policy allowing the application's origin and `POST` with the required headers. Then run `npm run seed:documents` against the intended bucket before enabling updates, to import the ten current PDFs and their existing dates. The script skips existing objects, but its existence check and write are not atomic, so do not run it concurrently with document updates. Confirm all ten imports and configure the same bucket on Vercel before deploying; otherwise the documents page and its legacy download links will not work. The free Neon plan has shared storage and transfer limits.
+
 ## Fuel quality comparison
 
 The `/quality` page compares the selected gasoline indicators against the limits in the bundled Government Decree No. 124. It does not check the gasoline grade or octane number and is not a complete legal compliance determination. Vapor pressure is compared against 80 kPa throughout the year; the page and printout explain that this legal limit applies only from May 1 through September 30.

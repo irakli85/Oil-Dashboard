@@ -8,6 +8,7 @@
     "dev:web": "vite",
     "dev:api": "node --use-system-ca server/ais-proxy.js",
     "start:ais": "node server/ais-proxy.js",
+    "seed:documents": "node scripts/seed-documents.js",
     "build": "vite build",
     "lint": "eslint . --ext js,jsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview"
@@ -17,6 +18,9 @@
   },
   "dependencies": {
     "@ai-sdk/google": "^2.0.103",
+    "@aws-sdk/client-s3": "3.896.0",
+    "@aws-sdk/s3-presigned-post": "3.896.0",
+    "@aws-sdk/s3-request-presigner": "3.896.0",
     "@neondatabase/serverless": "^1.1.0",
     "@paddleocr/paddleocr-js": "0.4.2",
     "@react-three/drei": "^9.122.0",
@@ -41,6 +45,11 @@
     "three": "^0.160.1",
     "ws": "^8.21.3",
     "xlsx": "^0.18.5"
+  },
+  "overrides": {
+    "@aws-sdk/core": {
+      "fast-xml-parser": "^5.12.2"
+    }
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1",

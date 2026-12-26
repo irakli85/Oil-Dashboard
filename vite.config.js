@@ -1,7 +1,8 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, unlinkSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { documents } from './src/data/documents.js'
 
 const ocrAssets = {
   'worker.min.js': 'node_modules/tesseract.js/dist/worker.min.js',
@@ -28,6 +29,12 @@ function localOcrAssets() {
         this.emitFile({ type: 'asset', fileName: `ocr/${name}`, source: readFileSync(resolve(path)) })
       })
     },
+    writeBundle(output) {
+      for (const { id } of documents) {
+        const path = resolve(output.dir, 'docs', `${id}.pdf`)
+        if (existsSync(path)) unlinkSync(path)
+      }
+    },
   }
 }
 
@@ -41,6 +48,11 @@ export default defineConfig({
       ignored: ['**/dist/**'],
     },
     proxy: {
+      '^/docs/(3376|20839|22970|kodex|257|455|21|24|124|238)\\.pdf(?:\\?.*)?$': {
+        target: 'http://localhost:3001',
+        changeOrigin: true,
+        rewrite: (path) => `/api/documents?mode=download&id=${path.match(/^\/docs\/([^/.]+)\.pdf/)[1]}`,
+      },
       '/api': {
         target: 'http://localhost:3001',
         changeOrigin: true,

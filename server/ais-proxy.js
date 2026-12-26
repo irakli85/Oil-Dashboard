@@ -15,6 +15,7 @@ import {
 import invoiceRoutes from './invoice-routes.js';
 import reservoirRoutes from './reservoir-routes.js';
 import qualityRoutes from './quality-routes.js';
+import documentRoutes from './document-routes.js';
 import { getAdminSession, loginAdmin, requireAdmin } from './admin-auth.js';
 import {
   dismissVessel,
@@ -51,6 +52,7 @@ app.get('/api/auth/session', getAdminSession);
 app.use('/api/invoices', invoiceRoutes);
 app.use('/api/reservoirs', reservoirRoutes);
 app.use('/api/quality', qualityRoutes);
+app.use('/api/documents', documentRoutes);
 
 const aisDiagnostics = createAisDiagnostics();
 let latestVessels = [];

@@ -1,5 +1,6 @@
 {
   "routes": [
+    { "src": "^/docs/(3376|20839|22970|kodex|257|455|21|24|124|238)\\.pdf$", "dest": "/api/documents?mode=download&id=$1" },
     { "src": "^/((?!api/)[^.]+)$", "dest": "/", "status": 200 }
   ]
 }
