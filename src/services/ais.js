@@ -1,10 +1,13 @@
-import { getAdminAuthHeaders } from './adminAuth'
+import { getAdminAuthHeaders } from './adminAuth.js'
+import { subscribeToOpenWaters } from './openWaters.js'
 
-const AIS_API_BASE_URL = (import.meta.env.VITE_AIS_API_URL || 'https://oil-dashboard-ais.onrender.com').replace(/\/$/, '')
-const BATUMI_AIS_URL = `${AIS_API_BASE_URL}/api/ais/batumi`
-const BATUMI_AIS_STREAM_URL = `${AIS_API_BASE_URL}/api/ais/batumi/stream`
+const AIS_API_BASE_URL = import.meta.env?.DEV
+  ? ''
+  : (import.meta.env?.VITE_AIS_API_URL || 'https://oil-dashboard-ais.onrender.com').replace(/\/$/, '')
 const VESSEL_DISMISS_URL = `${AIS_API_BASE_URL}/api/ais/vessels/dismiss`
-const vesselNameLookups = new Map()
+const DISMISSED_VESSELS_URL = `${AIS_API_BASE_URL}/api/ais/dismissed`
+let dismissedIdentifiers = new Set()
+const locallyDismissedIdentifiers = new Set()
 
 function getVesselIdentity(vessel) {
   const imo = String(vessel.imo ?? '').trim()
@@ -54,49 +57,13 @@ function deduplicateVessels(vessels) {
   return [...uniqueVessels.values()]
 }
 
-async function resolveMissingVesselNames(vessels) {
-  return Promise.all(vessels.map(async (vessel) => {
-    const shipName = String(vessel.shipName ?? '').trim()
-    const imo = String(vessel.imo ?? '').trim()
-    if (!imo || (shipName && shipName.toUpperCase() !== 'UNKNOWN VESSEL')) return vessel
-
-    let lookup = vesselNameLookups.get(imo)
-    if (!lookup) {
-      lookup = fetch(`/api/ais/vessel-name?imo=${encodeURIComponent(imo)}`, {
-        headers: { Accept: 'application/json' },
-      }).then(async (response) => {
-        if (!response.ok) throw new Error(`IMO lookup failed (${response.status})`)
-        const data = await response.json()
-        return typeof data?.shipName === 'string' ? data.shipName.trim() : ''
-      }).catch((error) => {
-        console.error(`[AIS vessel name lookup] IMO ${imo}:`, error)
-        vesselNameLookups.delete(imo)
-        return ''
-      })
-      vesselNameLookups.set(imo, lookup)
-    }
-
-    const knownName = await lookup
-    return knownName ? { ...vessel, shipName: knownName } : vessel
-  }))
-}
-
-export async function fetchBatumiVessels(radiusKm = 20) {
-  const response = await fetch(`${BATUMI_AIS_URL}?radiusKm=${radiusKm}`, {
-    method: 'GET',
-    headers: {
-      Accept: 'application/json',
-    },
-  })
-
-  if (!response.ok) {
-    throw new Error('Failed to fetch AIS data')
-  }
-
-  const data = await response.json()
-  return Array.isArray(data?.vessels)
-    ? resolveMissingVesselNames(data.vessels).then(deduplicateVessels)
-    : []
+function vesselIdentifiers(vessel) {
+  const mmsi = String(vessel.mmsi ?? '').trim()
+  const name = String(vessel.shipName ?? '').trim().replace(/\s+/g, ' ').toUpperCase()
+  return [
+    ...(mmsi ? [`mmsi:${mmsi}`] : []),
+    ...(name && name !== 'UNKNOWN VESSEL' ? [`name:${name}`] : []),
+  ]
 }
 
 export async function dismissBatumiVessel(vessel) {
@@ -113,59 +80,58 @@ export async function dismissBatumiVessel(vessel) {
   if (!response.ok) {
     throw new Error('Failed to save vessel dismissal')
   }
+  vesselIdentifiers(vessel).forEach((identifier) => {
+    dismissedIdentifiers.add(identifier)
+    locallyDismissedIdentifiers.add(identifier)
+  })
 }
 
 export function subscribeToBatumiVessels(radiusKm = 20, onUpdate, onError) {
   let cancelled = false
-  let timer = null
-  let stream = null
-  let updateQueue = Promise.resolve()
-
-  const poll = async () => {
-    if (cancelled) return
+  let timer
+  let exclusionsReady = false
+  let streamAvailable = false
+  let latestVessels = []
+  const publish = () => {
+    if (!cancelled && exclusionsReady && streamAvailable) {
+      onUpdate(deduplicateVessels(latestVessels.filter((vessel) =>
+        !vesselIdentifiers(vessel).some((identifier) => dismissedIdentifiers.has(identifier))
+      )))
+    }
+  }
+  const refreshDismissals = async () => {
     try {
-      const vessels = await fetchBatumiVessels(radiusKm)
-      if (!cancelled) onUpdate(vessels)
-    } catch (error) {
-      if (!cancelled && onError) onError(error)
-    }
-    if (!cancelled) timer = setTimeout(poll, 20000)
-  }
-
-  if (typeof EventSource !== 'undefined') {
-    stream = new EventSource(`${BATUMI_AIS_STREAM_URL}?radiusKm=${radiusKm}`)
-    stream.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data)
-        if (data.type === 'error') {
-          if (onError) onError(new Error('AIS stream unavailable'))
-        } else if (Array.isArray(data.vessels)) {
-          updateQueue = updateQueue.then(async () => {
-            const vessels = await resolveMissingVesselNames(data.vessels)
-            if (!cancelled) onUpdate(deduplicateVessels(vessels), data.notification ?? null)
-          }).catch((error) => {
-            if (!cancelled && onError) onError(error)
-          })
-        }
-      } catch (error) {
-        if (onError) onError(error)
+      const response = await fetch(DISMISSED_VESSELS_URL, { headers: { Accept: 'application/json' } })
+      if (!response.ok) throw new Error('Vessel exclusions are unavailable')
+      const data = await response.json()
+      if (!Array.isArray(data.identifiers) || data.identifiers.some((id) => typeof id !== 'string')) {
+        throw new Error('Invalid vessel exclusions response')
       }
+      if (cancelled) return
+      dismissedIdentifiers = new Set([...data.identifiers, ...locallyDismissedIdentifiers])
+      exclusionsReady = true
+      publish()
+    } catch (error) {
+      exclusionsReady = false
+      if (!cancelled && onError) onError(new Error('Vessel exclusions are unavailable', { cause: error }))
     }
-    stream.onerror = () => {
-      if (!cancelled && onError) onError(new Error('AIS stream unavailable'))
-      stream?.close()
-      stream = null
-      if (!cancelled && !timer) poll()
-    }
-  } else {
-    poll()
+    if (!cancelled) timer = setTimeout(refreshDismissals, 20_000)
   }
 
+  const stream = subscribeToOpenWaters(radiusKm, (vessels) => {
+    streamAvailable = true
+    latestVessels = vessels
+    publish()
+  }, (error) => {
+    streamAvailable = false
+    onError?.(error)
+  })
+  refreshDismissals()
   return {
     close() {
       cancelled = true
-      if (timer) clearTimeout(timer)
-      if (stream) stream.close()
+      clearTimeout(timer)
+      stream.close()
     },
   }
 }

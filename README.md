@@ -9,9 +9,19 @@ Currently, two official plugins are available:
 
 ## Live vessel map data sources
 
-- **Vessel data — AISstream:** [AISstream](https://aisstream.io/) provides AIS messages with vessel positions and, when available, MMSI, name, IMO, and vessel type. The app filters vessels around Batumi Port and receives the feed through its [AIS proxy](https://oil-dashboard-ais.onrender.com/api/ais/health). The proxy logs connection and subscription events, provider errors, and per-minute message and processing counts. Diagnostic summaries contain no API key or individual vessel data.
+- **Vessel data — Open Waters:** the browser connects directly and anonymously to [Open Waters AIS](https://openwaters.io/ais/) and displays only records sourced from [AISHub contributors](https://www.aishub.net), with positions no older than 30 minutes. Position reports and vessel particulars can arrive separately; the displayed time is the position observation time.
 - **Map tiles — OpenStreetMap:** [OpenStreetMap](https://www.openstreetmap.org/) provides the map data, delivered as tiles from `tile.openstreetmap.org`. Map data is maintained by the OpenStreetMap community.
-- **Distance to Batumi Port:** calculated by the app from the vessel coordinates and the port coordinates; it is not a separate AISstream field.
+- **Distance to Batumi Port:** calculated by the app from the vessel coordinates and the port coordinates.
+
+### Access, attribution and operation
+
+**The anonymous service is for personal, non-commercial use.** Commercial use requires a paid plan or qualifying contributor access. AISHub allows credited displays and derived products but prohibits sharing raw vessel positions and AIS messages. See [pricing](https://openwaters.io/ais/pricing/) and [source licensing and attribution](https://openwaters.io/ais/faq/license/). Do not use this configuration for commercial or public redistribution without confirming the necessary permissions. Data is not intended for navigation.
+
+The long-running API service independently listens to Open Waters to maintain the existing 2 km arrival/departure notifications, even when the map is closed. It persists source-labelled positions and vessel particulars in separate Open Waters tables and retains the old AISstream tables unchanged. It exposes derived notifications and user-created dismissal identifiers, not raw AIS records; the old vessel-position and name lookup endpoints return HTTP 410. The browser refreshes notifications and dismissed identifiers every 20 seconds. A database outage is reported rather than silently bypassing exclusions.
+
+The API service needs a working `POSTGRES_URL` or `DATABASE_URL` and must remain running for background notifications. Deploy the updated API and frontend together; the frontend requires the new `/api/ais/dismissed` endpoint. In production, `VITE_AIS_API_URL` selects that API service (defaults to the existing Render URL). In Vite development, AIS requests use the same local API proxy as notifications, so start both Vite and the API with `npm run dev`. Neon database connections for notification transactions use WebSockets; other PostgreSQL hosts use the standard TCP driver. Anonymous connection and connection-rate limits are shared by clients behind an IP address, including a hosting provider's shared outbound IP, so availability is not guaranteed. Diagnostics are available at `/api/ais/health` and in the service logs.
+
+Run focused checks with `node --test src/services/openWaters.test.js src/services/ais.test.js server/open-waters-event.test.js server/vessel-registry.test.js server/notification-source.test.js server/notification-pool.test.js server/notification-store.test.js server/ais-retired-routes.test.js server/ais-diagnostics.test.js`.
 
 ## Tests
 

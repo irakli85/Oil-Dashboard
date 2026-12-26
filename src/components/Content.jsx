@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react'
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { ContentDivSty, ContentSty } from '../styledComponents/StyledComponents'
 import Header from './Header'
 import { Route, Routes, useLocation } from 'react-router-dom'
@@ -89,20 +89,6 @@ const ROUTE_METADATA = {
   },
 }
 
-function mergeNotifications(current, incoming) {
-  const notificationsById = new globalThis.Map(
-    incoming.map((notification) => [notification.id, notification])
-  )
-  current.forEach((notification) => {
-    if (!notificationsById.has(notification.id)) {
-      notificationsById.set(notification.id, notification)
-    }
-  })
-  return [...notificationsById.values()].sort(
-    (first, second) => Date.parse(second.detectedAt) - Date.parse(first.detectedAt)
-  )
-}
-
 const Content = () => {
   const { pathname } = useLocation()
   const [notifications, setNotifications] = useState([])
@@ -112,6 +98,8 @@ const Content = () => {
   const [liveVessels, setLiveVessels] = useState([])
   const [connectionState, setConnectionState] = useState('connecting')
   const [lastUpdated, setLastUpdated] = useState('')
+  const [aisError, setAisError] = useState('')
+  const notificationRevision = useRef(0)
 
   useEffect(() => {
     const normalizedPath = pathname === '/' ? '/' : pathname.replace(/\/+$/, '')
@@ -132,47 +120,59 @@ const Content = () => {
 
   useEffect(() => {
     let isActive = true
-    fetchNotifications(notificationClientId)
-      .then((savedNotifications) => {
-        if (isActive) {
-          setNotifications((current) =>
-            mergeNotifications(current, savedNotifications.map(enrichNotification))
-          )
+    let timer
+    const refresh = async () => {
+      const revision = notificationRevision.current
+      try {
+        const savedNotifications = await fetchNotifications(notificationClientId)
+        if (isActive && revision === notificationRevision.current) {
+          setNotifications(savedNotifications.map(enrichNotification))
           setNotificationError('')
         }
-      })
-      .catch((error) => {
+      } catch (error) {
         console.error('[notifications load]', error)
         if (isActive) setNotificationError('შეტყობინებების ჩატვირთვა ვერ მოხერხდა')
-      })
-
+      }
+      if (isActive) timer = setTimeout(refresh, 20_000)
+    }
+    refresh()
     return () => {
       isActive = false
+      clearTimeout(timer)
     }
   }, [notificationClientId])
 
-  const handleVesselUpdate = useCallback((vessels, notification) => {
+  const handleVesselUpdate = useCallback((vessels) => {
     setLiveVessels(vessels)
     setLastUpdated(new Date().toLocaleTimeString())
     setConnectionState(vessels.length > 0 ? 'live' : 'idle')
-
-    if (notification) {
-      setNotifications((currentNotifications) =>
-        mergeNotifications(currentNotifications, [enrichNotification(notification)])
-      )
-      setNotificationError('')
-    }
+    setAisError('')
   }, [])
 
   useEffect(() => {
-    const source = subscribeToBatumiVessels(20, handleVesselUpdate, () => {
+    const source = subscribeToBatumiVessels(20, handleVesselUpdate, (error) => {
+      console.error('[AIS connection]', error)
       setConnectionState('offline')
-      setLastUpdated('Live connection unavailable')
+      setAisError(error.message === 'Vessel exclusions are unavailable'
+        ? 'გამორიცხული გემების სია დროებით მიუწვდომელია'
+        : 'Open Waters-თან კავშირი დროებით მიუწვდომელია')
     })
     return () => source.close()
   }, [handleVesselUpdate])
 
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const cutoff = Date.now() - 30 * 60_000
+      setLiveVessels((current) => {
+        const fresh = current.filter((vessel) => Date.parse(vessel.lastSeen) >= cutoff)
+        return fresh.length === current.length ? current : fresh
+      })
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [])
+
   const handleClearNotifications = useCallback(async () => {
+    notificationRevision.current += 1
     try {
       await deleteNotifications(notificationClientId)
       setNotifications([])
@@ -180,10 +180,13 @@ const Content = () => {
     } catch (error) {
       console.error('[notifications clear]', error)
       setNotificationError('შეტყობინებების გასუფთავება ვერ მოხერხდა')
+    } finally {
+      notificationRevision.current += 1
     }
   }, [notificationClientId])
 
   const handleMarkNotificationSeen = useCallback(async (notificationId) => {
+    notificationRevision.current += 1
     setPendingSeenIds((current) => new Set(current).add(notificationId))
     try {
       await markNotificationSeenRequest(notificationClientId, notificationId)
@@ -195,6 +198,7 @@ const Content = () => {
       console.error('[notifications mark seen]', error)
       setNotificationError('შეტყობინების ნახულად მონიშვნა ვერ მოხერხდა')
     } finally {
+      notificationRevision.current += 1
       setPendingSeenIds((current) => {
         const next = new Set(current)
         next.delete(notificationId)
@@ -243,6 +247,7 @@ const Content = () => {
                   vessels={liveVessels}
                   connectionState={connectionState}
                   lastUpdated={lastUpdated}
+                  aisError={aisError}
                   onVesselDismissed={handleVesselDismissed}
                 />
               )}

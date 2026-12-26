@@ -617,7 +617,7 @@ function createVesselIcon(shipName, shipType) {
   return icon
 }
 
-const Map = ({ vessels, connectionState, lastUpdated, onVesselDismissed }) => {
+const Map = ({ vessels, connectionState, lastUpdated, aisError, onVesselDismissed }) => {
   const { authReady, isAuthenticated } = useAdminAuth()
   const [selectedRadius, setSelectedRadius] = useState(2)
   const [dismissalsReady, setDismissalsReady] = useState(false)
@@ -718,7 +718,11 @@ const Map = ({ vessels, connectionState, lastUpdated, onVesselDismissed }) => {
           </StatusLabel>
         </StatusRow>
         <StatusText>{lastUpdated ? `ბოლო განახლება: ${lastUpdated}` : 'Waiting for data...'}</StatusText>
+        {aisError && <StatusText role="alert">{aisError}</StatusText>}
         <StatusText>{`გემების რაოდენობა: ${vesselsWithDistance.length}`}</StatusText>
+        <StatusText>
+          მონაცემები: <a href="https://openwaters.io/ais/" target="_blank" rel="noreferrer">Open Waters AIS</a>, <a href="https://www.aishub.net" target="_blank" rel="noreferrer">AISHub contributors</a>. <a href="https://openwaters.io/ais/faq/license/" target="_blank" rel="noreferrer">მონაცემების გამოყენების პირობები</a>.
+        </StatusText>
 
         {!dismissalsReady ? (
           <EmptyState>{removalError || 'Checking previously removed vessels...'}</EmptyState>
@@ -743,6 +747,9 @@ const Map = ({ vessels, connectionState, lastUpdated, onVesselDismissed }) => {
                 </strong>
                 {getVesselImo(vessel) && <p>IMO: {getVesselImo(vessel)}</p>}
                 <p>Distance: {vessel.distanceKm ?? 'N/A'} km</p>
+                {vessel.lastSeen && (
+                  <p>ბოლო პოზიცია: {new Date(vessel.lastSeen).toLocaleTimeString()}</p>
+                )}
                 {hasVesselType(getVesselType(vessel)) && <p>Type: {formatVesselType(getVesselType(vessel))}</p>}
               </div>
               {isAuthenticated && (

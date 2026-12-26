@@ -29,11 +29,13 @@ async function ensureReady() {
   if (!initPromise) {
     initPromise = (async () => {
       await getSql().query(`
-        CREATE TABLE IF NOT EXISTS vessel_registry (
+        CREATE TABLE IF NOT EXISTS open_waters_vessel_registry (
           mmsi TEXT PRIMARY KEY,
           imo TEXT,
           ship_type TEXT,
           ship_name TEXT,
+          source TEXT NOT NULL,
+          static_observed_at TIMESTAMPTZ,
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
       `)
@@ -46,7 +48,7 @@ async function ensureReady() {
         )
       `)
       await getSql().query(`
-        CREATE TABLE IF NOT EXISTS latest_vessel_positions (
+        CREATE TABLE IF NOT EXISTS open_waters_vessel_positions (
           mmsi TEXT PRIMARY KEY,
           imo TEXT,
           ship_type TEXT,
@@ -58,6 +60,7 @@ async function ensureReady() {
           message_type TEXT,
           distance_km DOUBLE PRECISION NOT NULL,
           last_seen TIMESTAMPTZ NOT NULL,
+          source TEXT NOT NULL,
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
       `)
@@ -73,10 +76,13 @@ function cacheVessel(vessel) {
   if (!vessel?.mmsi) return
   const key = String(vessel.mmsi)
   const cached = registryCache.get(key)
+  if (vessel.staticObservedAt && cached?.staticObservedAt &&
+    Date.parse(vessel.staticObservedAt) < Date.parse(cached.staticObservedAt)) return
   registryCache.set(key, {
     imo: vessel.imo ?? cached?.imo ?? null,
     shipType: vessel.shipType ?? cached?.shipType ?? null,
     shipName: getKnownShipName(vessel.shipName) ?? getKnownShipName(cached?.shipName),
+    staticObservedAt: vessel.staticObservedAt ?? cached?.staticObservedAt ?? null,
   })
 }
 
@@ -114,6 +120,11 @@ async function loadDismissedIdentifiers() {
     })
   }
   await dismissalLoadPromise
+}
+
+export async function getDismissedIdentifiers() {
+  await filterDismissedVessels([])
+  return [...dismissedIdentifiers]
 }
 
 export async function isVesselDismissed(vessel) {
@@ -162,6 +173,10 @@ export async function enrichVessel(vessel) {
   if (!vessel?.mmsi) return vessel
   const key = String(vessel.mmsi)
   const cached = registryCache.get(key)
+  if (vessel.staticObservedAt && cached?.staticObservedAt &&
+    Date.parse(vessel.staticObservedAt) < Date.parse(cached.staticObservedAt)) {
+    return { ...vessel, ...cached }
+  }
   const aisShipName = getKnownShipName(vessel.shipName)
   const cachedShipName = getKnownShipName(cached?.shipName)
   if (cached && (aisShipName || cachedShipName)) {
@@ -176,16 +191,16 @@ export async function enrichVessel(vessel) {
   try {
     await ensureReady()
     const mmsiRows = await getSql().query(
-      'SELECT imo, ship_type, ship_name FROM vessel_registry WHERE mmsi = $1',
+      "SELECT imo, ship_type, ship_name, static_observed_at FROM open_waters_vessel_registry WHERE mmsi = $1 AND source = 'aishub'",
       [key]
     )
     let row = mmsiRows[0]
 
     if (!getKnownShipName(row?.ship_name) && vessel.imo) {
       const imoRows = await getSql().query(
-        `SELECT imo, ship_type, ship_name
-         FROM vessel_registry
-         WHERE TRIM(imo) = TRIM($1)
+        `SELECT imo, ship_type, ship_name, static_observed_at
+         FROM open_waters_vessel_registry
+         WHERE source = 'aishub' AND TRIM(imo) = TRIM($1)
            AND ship_name IS NOT NULL
            AND BTRIM(ship_name) <> ''
            AND UPPER(BTRIM(ship_name)) <> 'UNKNOWN VESSEL'
@@ -196,11 +211,25 @@ export async function enrichVessel(vessel) {
       row = imoRows[0] ?? row
     }
 
+    if (vessel.staticObservedAt && row?.static_observed_at &&
+      Date.parse(vessel.staticObservedAt) < Date.parse(row.static_observed_at)) {
+      const current = {
+        ...vessel,
+        imo: row.imo,
+        shipType: row.ship_type,
+        shipName: getKnownShipName(row.ship_name) ?? vessel.shipName,
+        staticObservedAt: new Date(row.static_observed_at).toISOString(),
+      }
+      cacheVessel(current)
+      return current
+    }
+
     const enriched = {
       ...vessel,
       imo: vessel.imo ?? row?.imo ?? cached?.imo,
       shipType: vessel.shipType ?? row?.ship_type ?? cached?.shipType,
       shipName: aisShipName ?? getKnownShipName(row?.ship_name) ?? cachedShipName ?? vessel.shipName,
+      staticObservedAt: vessel.staticObservedAt ?? row?.static_observed_at ?? cached?.staticObservedAt,
     }
     if (row) cacheVessel(enriched)
     return enriched
@@ -220,8 +249,8 @@ export async function findVesselNameByImo(imo) {
   await ensureReady()
   const rows = await getSql().query(
     `SELECT ship_name
-     FROM vessel_registry
-     WHERE TRIM(imo) = TRIM($1)
+     FROM open_waters_vessel_registry
+     WHERE source = 'aishub' AND TRIM(imo) = TRIM($1)
        AND ship_name IS NOT NULL
        AND BTRIM(ship_name) <> ''
        AND UPPER(BTRIM(ship_name)) <> 'UNKNOWN VESSEL'
@@ -234,22 +263,25 @@ export async function findVesselNameByImo(imo) {
 
 export async function saveVesselRegistry(vessel) {
   const shipName = getKnownShipName(vessel?.shipName)
-  if (!vessel?.mmsi || (!vessel.imo && !vessel.shipType && !shipName)) return
+  if (!vessel?.mmsi || vessel.source !== 'aishub' || (!vessel.imo && !vessel.shipType && !shipName)) return
 
+  cacheVessel({ ...vessel, shipName })
   try {
     await ensureReady()
     const key = String(vessel.mmsi)
     await getSql().query(
-      `INSERT INTO vessel_registry (mmsi, imo, ship_type, ship_name)
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO open_waters_vessel_registry (mmsi, imo, ship_type, ship_name, source, static_observed_at)
+       VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (mmsi) DO UPDATE SET
-         imo = COALESCE(EXCLUDED.imo, vessel_registry.imo),
-         ship_type = COALESCE(EXCLUDED.ship_type, vessel_registry.ship_type),
-         ship_name = COALESCE(EXCLUDED.ship_name, vessel_registry.ship_name),
-         updated_at = NOW()`,
-      [key, vessel.imo ?? null, vessel.shipType ?? null, shipName]
+         imo = COALESCE(EXCLUDED.imo, open_waters_vessel_registry.imo),
+         ship_type = COALESCE(EXCLUDED.ship_type, open_waters_vessel_registry.ship_type),
+         ship_name = COALESCE(EXCLUDED.ship_name, open_waters_vessel_registry.ship_name),
+         static_observed_at = EXCLUDED.static_observed_at,
+         updated_at = NOW()
+       WHERE open_waters_vessel_registry.static_observed_at IS NULL OR
+         EXCLUDED.static_observed_at >= open_waters_vessel_registry.static_observed_at`,
+      [key, vessel.imo ?? null, vessel.shipType ?? null, shipName, vessel.source, vessel.staticObservedAt ?? null]
     )
-    cacheVessel({ ...vessel, shipName })
   } catch (error) {
     if (!warnedDatabase) {
       console.error('[vessel registry] save unavailable:', error.message)
@@ -263,9 +295,9 @@ export async function loadLatestVesselPositions() {
     await ensureReady()
     const rows = await getSql().query(`
       SELECT mmsi, imo, ship_type, ship_name, latitude, longitude,
-             sog, cog, message_type, distance_km, last_seen
-      FROM latest_vessel_positions
-      WHERE distance_km <= 50
+             sog, cog, message_type, distance_km, last_seen, source
+      FROM open_waters_vessel_positions
+      WHERE distance_km <= 50 AND source = 'aishub'
       ORDER BY last_seen DESC
       LIMIT 50
     `)
@@ -282,6 +314,7 @@ export async function loadLatestVesselPositions() {
       messageType: row.message_type || 'PositionReport',
       distanceKm: Number(row.distance_km),
       lastSeen: new Date(row.last_seen).toISOString(),
+      source: row.source,
     }))
   } catch (error) {
     if (!warnedDatabase) {
@@ -294,7 +327,7 @@ export async function loadLatestVesselPositions() {
 
 export async function saveLatestVesselPositions(vessels) {
   const snapshot = vessels
-    .filter((vessel) => vessel?.mmsi &&
+    .filter((vessel) => vessel?.mmsi && vessel.source === 'aishub' &&
       Number.isFinite(Number(vessel.latitude)) &&
       Number.isFinite(Number(vessel.longitude)) &&
       Number.isFinite(Number(vessel.distanceKm)))
@@ -310,6 +343,7 @@ export async function saveLatestVesselPositions(vessels) {
       message_type: vessel.messageType || 'PositionReport',
       distance_km: Number(vessel.distanceKm),
       last_seen: vessel.lastSeen || new Date().toISOString(),
+      source: vessel.source,
     }))
 
   try {
@@ -328,23 +362,24 @@ export async function saveLatestVesselPositions(vessels) {
           cog DOUBLE PRECISION,
           message_type TEXT,
           distance_km DOUBLE PRECISION,
-          last_seen TIMESTAMPTZ
+          last_seen TIMESTAMPTZ,
+          source TEXT
         )
       ), removed AS (
-        DELETE FROM latest_vessel_positions
+        DELETE FROM open_waters_vessel_positions
         WHERE mmsi NOT IN (SELECT mmsi FROM incoming)
       )
-      INSERT INTO latest_vessel_positions (
+      INSERT INTO open_waters_vessel_positions (
         mmsi, imo, ship_type, ship_name, latitude, longitude,
-        sog, cog, message_type, distance_km, last_seen, updated_at
+        sog, cog, message_type, distance_km, last_seen, source, updated_at
       )
       SELECT mmsi, imo, ship_type, ship_name, latitude, longitude,
-             sog, cog, message_type, distance_km, last_seen, NOW()
+             sog, cog, message_type, distance_km, last_seen, source, NOW()
       FROM incoming
       ON CONFLICT (mmsi) DO UPDATE SET
-        imo = COALESCE(EXCLUDED.imo, latest_vessel_positions.imo),
-        ship_type = COALESCE(EXCLUDED.ship_type, latest_vessel_positions.ship_type),
-        ship_name = COALESCE(EXCLUDED.ship_name, latest_vessel_positions.ship_name),
+        imo = COALESCE(EXCLUDED.imo, open_waters_vessel_positions.imo),
+        ship_type = COALESCE(EXCLUDED.ship_type, open_waters_vessel_positions.ship_type),
+        ship_name = COALESCE(EXCLUDED.ship_name, open_waters_vessel_positions.ship_name),
         latitude = EXCLUDED.latitude,
         longitude = EXCLUDED.longitude,
         sog = EXCLUDED.sog,
@@ -352,6 +387,7 @@ export async function saveLatestVesselPositions(vessels) {
         message_type = EXCLUDED.message_type,
         distance_km = EXCLUDED.distance_km,
         last_seen = EXCLUDED.last_seen,
+        source = EXCLUDED.source,
         updated_at = NOW()
     `, [JSON.stringify(snapshot)])
   } catch (error) {

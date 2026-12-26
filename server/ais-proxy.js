@@ -2,6 +2,7 @@ import express from 'express';
 import WebSocket from 'ws';
 import { loadEnv } from 'vite';
 import { createAisDiagnostics } from './ais-diagnostics.js';
+import { toAisEvent } from './open-waters-event.js';
 import { chatHandler } from './chat-handler.js';
 import {
   listItems,
@@ -19,7 +20,7 @@ import {
   dismissVessel,
   enrichVessel,
   filterDismissedVessels,
-  findVesselNameByImo,
+  getDismissedIdentifiers,
   getVesselIdentifier,
   getVesselIdentifiers,
   isVesselDismissed,
@@ -42,7 +43,7 @@ for (const [key, value] of Object.entries(loadEnv('development', process.cwd(), 
 const app = express();
 const port = process.env.PORT || 3001;
 const MAX_RADIUS_KM = 50;
-const STALE_VESSEL_MS = 3 * 60 * 60 * 1000;
+const STALE_VESSEL_MS = 30 * 60 * 1000;
 
 app.use(express.json());
 app.post('/api/auth/login', loginAdmin);
@@ -51,14 +52,14 @@ app.use('/api/invoices', invoiceRoutes);
 app.use('/api/reservoirs', reservoirRoutes);
 app.use('/api/quality', qualityRoutes);
 
-const AISSTREAM_API_KEY = process.env.AISSTREAM_API_KEY;
-const aisDiagnostics = createAisDiagnostics(AISSTREAM_API_KEY);
-const clients = new Map();
+const aisDiagnostics = createAisDiagnostics();
 let latestVessels = [];
 let socket = null;
 let snapshotSaveTimer = null;
 let snapshotSavePromise = Promise.resolve();
 let aisMessageQueue = Promise.resolve();
+const staticTimes = new Map();
+const positionTimes = new Map();
 
 app.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -235,7 +236,8 @@ function normalizeVessel(raw, radiusKm = MAX_RADIUS_KM) {
     sog: sog != null ? Number(sog) : null,
     cog: cog != null ? Number(cog) : null,
     messageType: raw?.MessageType || 'PositionReport',
-    lastSeen: new Date().toISOString(),
+    lastSeen: raw.observedAt,
+    source: raw.source,
     distanceKm: Number(distanceKm.toFixed(2)),
     distanceKmExact: distanceKm,
   };
@@ -257,30 +259,12 @@ function normalizeStaticVessel(raw) {
 
   return {
     mmsi,
+    source: raw.source,
+    staticObservedAt: raw.observedAt,
     ...(imo != null ? { imo } : {}),
     ...(shipType != null ? { shipType } : {}),
     ...(shipName ? { shipName: String(shipName).trim() } : {}),
   };
-}
-
-function broadcast(payload) {
-  for (const [client, radiusKm] of clients) {
-    const vessels = payload.vessels?.filter((vessel) => {
-      return Number.isFinite(vessel.latitude) &&
-        Number.isFinite(vessel.longitude) &&
-        haversineKm(BATUMI_PORT.lat, BATUMI_PORT.lon, vessel.latitude, vessel.longitude) <= radiusKm;
-    });
-    client.write(`data: ${JSON.stringify({ ...payload, radiusKm, vessels })}\n\n`);
-  }
-}
-
-function getRadiusFromRequest(req) {
-  const raw = Number(req?.query?.radiusKm ?? 20);
-  if (!Number.isFinite(raw) || raw <= 0) {
-    return 20;
-  }
-
-  return Math.min(raw, MAX_RADIUS_KM);
 }
 
 function upsertVessel(vessel) {
@@ -338,14 +322,12 @@ function pruneStaleVessels() {
 
 setInterval(() => {
   aisDiagnostics.summary(socket?.readyState === WebSocket.OPEN, latestVessels.length);
+  const cutoff = Date.now() - STALE_VESSEL_MS;
+  for (const [mmsi, time] of positionTimes) {
+    if (time < cutoff) positionTimes.delete(mmsi);
+  }
   if (!pruneStaleVessels()) return;
   scheduleSnapshotSave();
-  broadcast({
-    source: 'aisstream',
-    type: 'update',
-    updatedAt: new Date().toISOString(),
-    vessels: latestVessels,
-  });
 }, 60 * 1000).unref();
 
 function scheduleSnapshotSave() {
@@ -357,58 +339,77 @@ function scheduleSnapshotSave() {
   }, 5000);
 }
 
-function connectAISStream() {
-  if (!AISSTREAM_API_KEY) {
-    console.error('[ais stream configuration] AISSTREAM_API_KEY is not configured');
-    return;
-  }
-
+function connectOpenWaters() {
   if (socket && socket.readyState === WebSocket.OPEN) {
     return;
   }
 
   console.info('[ais socket] connecting');
-  socket = new WebSocket('wss://stream.aisstream.io/v0/stream');
+  socket = new WebSocket('wss://ais.openwaters.io/v1/stream', {
+    headers: { 'User-Agent': 'Oil-Dashboard/1.0 (https://github.com/irakli85/Oil-Dashboard)' },
+  });
 
   socket.on('open', () => {
     console.info('[ais socket] connected; sending subscription', {
-      boundingBox: [[41.2, 41.2], [42.1, 42.1]],
-      messageTypes: ['PositionReport', 'ShipStaticData'],
+      boundingBox: [41.2, 41.2, 42.1, 42.1],
     });
     socket.send(
       JSON.stringify({
-        APIKey: AISSTREAM_API_KEY,
-        BoundingBoxes: [
-          [
-            [41.2, 41.2],
-            [42.1, 42.1],
-          ],
-        ],
-        FilterMessageTypes: ['PositionReport', 'ShipStaticData'],
+        type: 'subscribe',
+        bbox: [[41.2, 41.2, 42.1, 42.1]],
+        snapshot: true,
       })
     );
   });
 
   socket.on('message', (data) => {
-    let event;
+    let message;
     try {
-      event = JSON.parse(data.toString());
+      message = JSON.parse(data.toString());
     } catch {
       aisDiagnostics.invalid();
       return;
     }
+    if (message.type === 'error') {
+      aisDiagnostics.received(message);
+      socket.close();
+      return;
+    }
+    const event = toAisEvent(message);
+    if (!event) return;
     aisDiagnostics.received(event);
     aisMessageQueue = aisMessageQueue.then(async () => {
       try {
         const parsedVessel = normalizeVessel(event, MAX_RADIUS_KM);
+        const existing = latestVessels.find((item) => String(item.mmsi) === String(event.MetaData.MMSI));
+        if (parsedVessel) {
+          const time = Date.parse(event.observedAt);
+          const key = String(event.MetaData.MMSI);
+          if (time <= (positionTimes.get(key) ?? 0)) {
+            aisDiagnostics.result('ignored');
+            return;
+          }
+          positionTimes.set(key, time);
+        }
         if (parsedVessel?.outOfRange) {
+          if (await isVesselDismissed({
+            ...existing,
+            ...parsedVessel,
+            shipName: parsedVessel.shipName || existing?.shipName,
+          })) {
+            aisDiagnostics.result('dismissed');
+            return;
+          }
           aisDiagnostics.result('outOfRange');
           let notification = null;
           try {
             notification = await updateVesselProximity({
+              ...existing,
               ...parsedVessel,
+              shipName: parsedVessel.shipName || existing?.shipName,
               distanceKmExact: MAX_RADIUS_KM + 1,
-              lastSeen: new Date().toISOString(),
+              lastSeen: event.observedAt,
+              source: event.source,
             });
           } catch (error) {
             console.error('[ais proximity departure notification]', error);
@@ -419,19 +420,21 @@ function connectAISStream() {
           });
           if (latestVessels.length !== before || notification) {
             scheduleSnapshotSave();
-            broadcast({
-              source: 'aisstream',
-              type: 'update',
-              updatedAt: new Date().toISOString(),
-              vessels: latestVessels,
-              ...(notification ? { notification } : {}),
-            });
           }
           return;
         }
 
         const vessel = parsedVessel;
         const staticVessel = vessel ? null : normalizeStaticVessel(event);
+        if (staticVessel) {
+          const time = Date.parse(event.observedAt);
+          const key = String(staticVessel.mmsi);
+          if (time <= (staticTimes.get(key) ?? 0)) {
+            aisDiagnostics.result('ignored');
+            return;
+          }
+          staticTimes.set(key, time);
+        }
         const nextVessel = vessel || staticVessel;
         if (nextVessel) {
           const identifiers = new Set(getVesselIdentifiers(nextVessel));
@@ -442,9 +445,14 @@ function connectAISStream() {
             );
           } else if (vessel) {
             const enrichedVessel = await enrichVessel(vessel);
-            let notification = null;
+            if (await isVesselDismissed(enrichedVessel)) {
+              aisDiagnostics.result('dismissed');
+              latestVessels = latestVessels.filter((item) => String(item.mmsi) !== String(vessel.mmsi));
+              scheduleSnapshotSave();
+              return;
+            }
             try {
-              notification = await updateVesselProximity(enrichedVessel);
+              await updateVesselProximity(enrichedVessel);
             } catch (error) {
               console.error('[ais proximity notification]', error);
             }
@@ -452,27 +460,20 @@ function connectAISStream() {
             upsertVessel(enrichedVessel);
             aisDiagnostics.result('accepted');
             scheduleSnapshotSave();
-            broadcast({
-              source: 'aisstream',
-              type: 'update',
-              updatedAt: new Date().toISOString(),
-              vessels: latestVessels,
-              ...(notification ? { notification } : {}),
-            });
             return;
           } else {
             const enrichedVessel = await enrichVessel(staticVessel);
+            if (await isVesselDismissed(enrichedVessel)) {
+              aisDiagnostics.result('dismissed');
+              latestVessels = latestVessels.filter((item) => String(item.mmsi) !== String(staticVessel.mmsi));
+              scheduleSnapshotSave();
+              return;
+            }
             await saveVesselRegistry(enrichedVessel);
-            upsertVessel(enrichedVessel);
+            if (existing) upsertVessel(enrichedVessel);
             aisDiagnostics.result('accepted');
           }
           scheduleSnapshotSave();
-          broadcast({
-            source: 'aisstream',
-            type: 'update',
-            updatedAt: new Date().toISOString(),
-            vessels: latestVessels,
-          });
         } else {
           aisDiagnostics.result('ignored');
         }
@@ -486,17 +487,11 @@ function connectAISStream() {
   socket.on('close', (code, reason) => {
     aisDiagnostics.closed(code, reason);
     socket = null;
-    setTimeout(() => connectAISStream(), 5000);
+    setTimeout(() => connectOpenWaters(), 5000);
   });
 
   socket.on('error', (error) => {
     aisDiagnostics.socketError(error);
-    broadcast({
-      source: 'aisstream',
-      type: 'error',
-      updatedAt: new Date().toISOString(),
-      vessels: latestVessels,
-    });
   });
 }
 
@@ -506,6 +501,7 @@ const snapshotReady = loadLatestVesselPositions()
     latestVessels = []
     for (const vessel of [...visibleVessels].reverse()) {
       upsertVessel(vessel)
+      positionTimes.set(String(vessel.mmsi), Date.parse(vessel.lastSeen));
     }
     pruneStaleVessels();
     if (latestVessels.length !== savedVessels.length) scheduleSnapshotSave();
@@ -530,7 +526,7 @@ const snapshotReady = loadLatestVesselPositions()
   .catch((error) => {
     console.error('[ais snapshot restore]', error);
   })
-  .finally(() => connectAISStream());
+  .finally(() => connectOpenWaters());
 
 app.post('/api/ais/vessels/dismiss', async (req, res) => {
   await snapshotReady;
@@ -547,12 +543,6 @@ app.post('/api/ais/vessels/dismiss', async (req, res) => {
       !getVesselIdentifiers(item).some((identifier) => identifiers.has(identifier))
     );
     scheduleSnapshotSave();
-    broadcast({
-      source: 'aisstream',
-      type: 'update',
-      updatedAt: new Date().toISOString(),
-      vessels: latestVessels,
-    });
     return res.status(200).json({ ok: true });
   } catch (error) {
     console.error('[ais dismiss vessel]', error);
@@ -560,43 +550,18 @@ app.post('/api/ais/vessels/dismiss', async (req, res) => {
   }
 });
 
-app.get('/api/ais/batumi', async (req, res) => {
-  await snapshotReady;
-  const radiusKm = getRadiusFromRequest(req);
-
+app.get('/api/ais/dismissed', async (req, res) => {
   try {
-    const visibleVessels = await filterDismissedVessels(latestVessels.filter((vessel) => {
-      return Number.isFinite(vessel.latitude) &&
-        Number.isFinite(vessel.longitude) &&
-        haversineKm(BATUMI_PORT.lat, BATUMI_PORT.lon, vessel.latitude, vessel.longitude) <= radiusKm;
-    }));
-    return res.json({
-      source: 'aisstream',
-      port: 'Batumi',
-      radiusKm,
-      updatedAt: new Date().toISOString(),
-      vessels: visibleVessels,
-    });
+    return res.json({ identifiers: await getDismissedIdentifiers() });
   } catch (error) {
-    console.error('[ais batumi dismissal filter]', error);
-    return res.status(503).json({ error: 'Vessel exclusions are temporarily unavailable', vessels: [] });
+    console.error('[ais dismissed vessels]', error);
+    return res.status(503).json({ error: 'Vessel exclusions are temporarily unavailable' });
   }
 });
 
-app.get('/api/ais/vessel-name', async (req, res) => {
-  const imo = String(req.query?.imo ?? '').trim()
-  if (!/^\d{7}$/.test(imo)) {
-    return res.status(400).json({ error: 'A valid 7-digit IMO is required' })
-  }
-
-  try {
-    const shipName = await findVesselNameByImo(imo)
-    return res.status(200).json({ shipName })
-  } catch (error) {
-    console.error('[ais vessel name lookup]', error)
-    return res.status(503).json({ error: 'Vessel name lookup is temporarily unavailable' })
-  }
-})
+app.get(['/api/ais/batumi', '/api/ais/batumi/stream', '/api/ais/vessel-name'], (req, res) => {
+  res.status(410).json({ error: 'Vessel positions are available directly from Open Waters' });
+});
 
 app.get('/api/ais/health', async (req, res) => {
   await snapshotReady;
@@ -607,45 +572,7 @@ app.get('/api/ais/health', async (req, res) => {
     updatedAt: new Date().toISOString(),
   };
 
-  if (!AISSTREAM_API_KEY) {
-    return res.status(503).json({
-      ...health,
-      status: 'error',
-      error: 'AISSTREAM_API_KEY is not configured',
-    });
-  }
-
   return res.json(health);
-});
-
-app.get('/api/ais/batumi/stream', async (req, res) => {
-  await snapshotReady;
-  const radiusKm = getRadiusFromRequest(req);
-
-  let visibleVessels;
-  try {
-    visibleVessels = await filterDismissedVessels(latestVessels);
-  } catch (error) {
-    console.error('[ais batumi stream dismissal filter]', error);
-    return res.status(503).json({ error: 'Vessel exclusions are temporarily unavailable' });
-  }
-
-  res.setHeader('Content-Type', 'text/event-stream');
-  res.setHeader('Cache-Control', 'no-cache, no-transform');
-  res.setHeader('Connection', 'keep-alive');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-
-  clients.set(res, radiusKm);
-  const radiusVessels = visibleVessels.filter((vessel) => {
-    return Number.isFinite(vessel.latitude) &&
-      Number.isFinite(vessel.longitude) &&
-      haversineKm(BATUMI_PORT.lat, BATUMI_PORT.lon, vessel.latitude, vessel.longitude) <= radiusKm;
-  });
-  res.write(`data: ${JSON.stringify({ type: 'connected', radiusKm, vessels: radiusVessels })}\n\n`);
-
-  req.on('close', () => {
-    clients.delete(res);
-  });
 });
 
 app.get('/api/export/items', listItems);

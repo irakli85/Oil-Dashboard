@@ -117,6 +117,11 @@ const Header = ({
                 {notificationError && (
                   <NotificationError role="alert">{notificationError}</NotificationError>
                 )}
+                {notifications.some((notification) => notification.source === 'aishub') && (
+                  <EmptyNotifications>
+                    მონაცემები: <a href="https://openwaters.io/ais/" target="_blank" rel="noreferrer">Open Waters AIS</a>, <a href="https://www.aishub.net" target="_blank" rel="noreferrer">AISHub contributors</a>. <a href="https://openwaters.io/ais/faq/license/" target="_blank" rel="noreferrer">პირობები</a>.
+                  </EmptyNotifications>
+                )}
                 {notifications.length === 0 ? (
                   <EmptyNotifications>შეტყობინებები არ არის</EmptyNotifications>
                 ) : (
