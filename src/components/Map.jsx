@@ -720,9 +720,6 @@ const Map = ({ vessels, connectionState, lastUpdated, aisError, onVesselDismisse
         <StatusText>{lastUpdated ? `ბოლო განახლება: ${lastUpdated}` : 'Waiting for data...'}</StatusText>
         {aisError && <StatusText role="alert">{aisError}</StatusText>}
         <StatusText>{`გემების რაოდენობა: ${vesselsWithDistance.length}`}</StatusText>
-        <StatusText>
-          მონაცემები: <a href="https://openwaters.io/ais/" target="_blank" rel="noreferrer">Open Waters AIS</a>, <a href="https://www.aishub.net" target="_blank" rel="noreferrer">AISHub contributors</a>. <a href="https://openwaters.io/ais/faq/license/" target="_blank" rel="noreferrer">მონაცემების გამოყენების პირობები</a>.
-        </StatusText>
 
         {!dismissalsReady ? (
           <EmptyState>{removalError || 'Checking previously removed vessels...'}</EmptyState>
@@ -787,7 +784,7 @@ const Map = ({ vessels, connectionState, lastUpdated, aisError, onVesselDismisse
             ))}
           </VesselLegend>
           <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors | მონაცემები: <a href="https://openwaters.io/ais/" target="_blank" rel="noreferrer">Open Waters AIS</a>, <a href="https://www.aishub.net" target="_blank" rel="noreferrer">AISHub contributors</a>. <a href="https://openwaters.io/ais/faq/license/" target="_blank" rel="noreferrer">მონაცემების გამოყენების პირობები</a>.'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
 
