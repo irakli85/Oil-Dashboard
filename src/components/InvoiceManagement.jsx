@@ -315,8 +315,8 @@ const Badge = styled.span`
   display: inline-block;
   padding: .5rem .75rem;
   border-radius: 2rem;
-  background: ${({ $tone }) => $tone === 'done' ? '#d8f2ef' : $tone === 'partial' ? '#fff1d6' : $tone === 'wastage' ? '#f5d6d6' : $tone === 'danger' ? '#f5d6d6' : '#fde7e3'};
-  color: ${({ $tone }) => $tone === 'done' ? '#08766f' : $tone === 'partial' ? '#8c5d00' : $tone === 'wastage' ? '#c63c3c' : $tone === 'danger' ? '#c63c3c' : '#a74438'};
+  background: ${({ $tone }) => $tone === 'done' ? '#d8f2ef' : $tone === 'partial' ? '#fff1d6' : $tone === 'wastage' ? '#e3eff9' : $tone === 'danger' ? '#f5d6d6' : '#fde7e3'};
+  color: ${({ $tone }) => $tone === 'done' ? '#08766f' : $tone === 'partial' ? '#8c5d00' : $tone === 'wastage' ? '#2167a5' : $tone === 'danger' ? '#c63c3c' : '#a74438'};
   white-space: nowrap;
   font-size: 1.3rem;
   font-weight: 700;
@@ -774,7 +774,7 @@ const InvoiceManagement = () => {
       {modal?.type === 'history' && selectedInvoice && (
         <Overlay onMouseDown={(event) => { if (event.target === event.currentTarget) setModal(null) }}>
           <Dialog $wide role="dialog" aria-modal="true" aria-labelledby="invoice-history-title">
-            <h2 id="invoice-history-title">{selectedInvoice.isWastage ? 'ბუნებრივი დანაკარგი - გაანგარიშება' : 'ჩამოწერების ისტორია'}</h2><p>ინვოისი № {selectedInvoice.num}</p>
+            <h2 id="invoice-history-title">{selectedInvoice.isWastage ? 'ბუნებრივი დანაკარგი - გაანგარიშება' : 'ჩამოწერების ისტორია'}</h2><p>{selectedInvoice.isWastage ? 'ბუნებრივი დანაკარგის აქტი' : 'ინვოისი'} № {selectedInvoice.num}</p>
             {selectedInvoice.isWastage ? (
               <div style={{ padding: '2rem', border: '1px solid #dce7e4', borderRadius: '.8rem', background: '#fafbfa' }}>
                 <div style={{ fontSize: '1.6rem', fontWeight: 700, color: '#087b58', padding: '1.2rem', background: '#fff', borderRadius: '.4rem', minHeight: '5.6rem', display: 'flex', flexDirection: 'column', gap: '0.8rem', justifyContent: 'center' }}>
