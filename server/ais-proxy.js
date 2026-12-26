@@ -1,6 +1,7 @@
 import express from 'express';
 import WebSocket from 'ws';
 import { loadEnv } from 'vite';
+import { createAisDiagnostics } from './ais-diagnostics.js';
 import { chatHandler } from './chat-handler.js';
 import {
   listItems,
@@ -51,6 +52,7 @@ app.use('/api/reservoirs', reservoirRoutes);
 app.use('/api/quality', qualityRoutes);
 
 const AISSTREAM_API_KEY = process.env.AISSTREAM_API_KEY;
+const aisDiagnostics = createAisDiagnostics(AISSTREAM_API_KEY);
 const clients = new Map();
 let latestVessels = [];
 let socket = null;
@@ -335,6 +337,7 @@ function pruneStaleVessels() {
 }
 
 setInterval(() => {
+  aisDiagnostics.summary(socket?.readyState === WebSocket.OPEN, latestVessels.length);
   if (!pruneStaleVessels()) return;
   scheduleSnapshotSave();
   broadcast({
@@ -364,9 +367,14 @@ function connectAISStream() {
     return;
   }
 
+  console.info('[ais socket] connecting');
   socket = new WebSocket('wss://stream.aisstream.io/v0/stream');
 
   socket.on('open', () => {
+    console.info('[ais socket] connected; sending subscription', {
+      boundingBox: [[41.2, 41.2], [42.1, 42.1]],
+      messageTypes: ['PositionReport', 'ShipStaticData'],
+    });
     socket.send(
       JSON.stringify({
         APIKey: AISSTREAM_API_KEY,
@@ -382,22 +390,19 @@ function connectAISStream() {
   });
 
   socket.on('message', (data) => {
+    let event;
+    try {
+      event = JSON.parse(data.toString());
+    } catch {
+      aisDiagnostics.invalid();
+      return;
+    }
+    aisDiagnostics.received(event);
     aisMessageQueue = aisMessageQueue.then(async () => {
       try {
-        const event = JSON.parse(data.toString());
-
-        if (event && typeof event === 'object' && (event.MessageType === 'PositionReport' || event.MetaData || event.Message)) {
-          console.log('AIS raw event keys:', Object.keys(event));
-          console.log('AIS raw event sample:', {
-            messageType: event?.MessageType,
-            shipName: readValue(event?.MetaData || event, 'ShipName', 'shipName', 'Name', 'name'),
-            latitude: readValue(event?.MetaData || event, 'Latitude', 'latitude') ?? readValue(event?.Message?.PositionReport || event, 'Latitude', 'latitude'),
-            longitude: readValue(event?.MetaData || event, 'Longitude', 'longitude') ?? readValue(event?.Message?.PositionReport || event, 'Longitude', 'longitude'),
-          });
-        }
-
         const parsedVessel = normalizeVessel(event, MAX_RADIUS_KM);
         if (parsedVessel?.outOfRange) {
+          aisDiagnostics.result('outOfRange');
           let notification = null;
           try {
             notification = await updateVesselProximity({
@@ -431,6 +436,7 @@ function connectAISStream() {
         if (nextVessel) {
           const identifiers = new Set(getVesselIdentifiers(nextVessel));
           if (await isVesselDismissed(nextVessel)) {
+            aisDiagnostics.result('dismissed');
             latestVessels = latestVessels.filter((item) =>
               !getVesselIdentifiers(item).some((identifier) => identifiers.has(identifier))
             );
@@ -444,6 +450,7 @@ function connectAISStream() {
             }
             if (vessel.imo || vessel.shipType) await saveVesselRegistry(enrichedVessel);
             upsertVessel(enrichedVessel);
+            aisDiagnostics.result('accepted');
             scheduleSnapshotSave();
             broadcast({
               source: 'aisstream',
@@ -457,6 +464,7 @@ function connectAISStream() {
             const enrichedVessel = await enrichVessel(staticVessel);
             await saveVesselRegistry(enrichedVessel);
             upsertVessel(enrichedVessel);
+            aisDiagnostics.result('accepted');
           }
           scheduleSnapshotSave();
           broadcast({
@@ -465,19 +473,24 @@ function connectAISStream() {
             updatedAt: new Date().toISOString(),
             vessels: latestVessels,
           });
+        } else {
+          aisDiagnostics.result('ignored');
         }
       } catch (error) {
-        console.error('AIS parse error:', error);
+        aisDiagnostics.result('processingErrors');
+        console.error('[ais message processing]', error);
       }
     });
   });
 
-  socket.on('close', () => {
+  socket.on('close', (code, reason) => {
+    aisDiagnostics.closed(code, reason);
     socket = null;
     setTimeout(() => connectAISStream(), 5000);
   });
 
-  socket.on('error', () => {
+  socket.on('error', (error) => {
+    aisDiagnostics.socketError(error);
     broadcast({
       source: 'aisstream',
       type: 'error',

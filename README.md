@@ -9,7 +9,7 @@ Currently, two official plugins are available:
 
 ## Live vessel map data sources
 
-- **Vessel data — AISstream:** [AISstream](https://aisstream.io/) provides AIS messages with vessel positions and, when available, MMSI, name, IMO, and vessel type. The app filters vessels around Batumi Port and receives the feed through its [AIS proxy](https://oil-dashboard-ais.onrender.com/api/ais/batumi/health).
+- **Vessel data — AISstream:** [AISstream](https://aisstream.io/) provides AIS messages with vessel positions and, when available, MMSI, name, IMO, and vessel type. The app filters vessels around Batumi Port and receives the feed through its [AIS proxy](https://oil-dashboard-ais.onrender.com/api/ais/health). The proxy logs connection and subscription events, provider errors, and per-minute message and processing counts. Diagnostic summaries contain no API key or individual vessel data.
 - **Map tiles — OpenStreetMap:** [OpenStreetMap](https://www.openstreetmap.org/) provides the map data, delivered as tiles from `tile.openstreetmap.org`. Map data is maintained by the OpenStreetMap community.
 - **Distance to Batumi Port:** calculated by the app from the vessel coordinates and the port coordinates; it is not a separate AISstream field.
 
