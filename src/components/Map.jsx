@@ -20,6 +20,7 @@ const VESSEL_TYPE_LEGEND = [
 const VESSEL_TYPE_OVERRIDES = [
   { shipName: 'GAMMA STAR', imo: '7703259', type: 'Live Stoke' },
   { shipName: 'SIDRA', imo: '7607429', type: 'Live Stoke' },
+  { shipName: 'MSC ANZIO II', type: 'Container' },
 ]
 const VESSEL_FLAG_OVERRIDES = [
   { imo: '9355135', countryCode: 'pa' },
